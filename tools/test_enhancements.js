@@ -47,16 +47,30 @@ assert(m1.stages.filter((s) => s.stage === 'future').every((s) => s.km === null)
 
 // Authoritative cross-line / shared-track / handover mileage contracts
 const m2 = V.computeLineMetrics('l0016', linesMap, stops, lineGroups, timeline);
-assert.strictEqual(m2.existingKm, 65.5);
+assert.strictEqual(m2.existingKm, 62.2);
 assert.strictEqual(m2.approvedKm, 3.6);
-assert.strictEqual(m2.officialKm, 69.1);
+assert.strictEqual(m2.officialKm, 65.8);
 const m4 = V.computeLineMetrics('l0018', linesMap, stops, lineGroups, timeline);
 assert.strictEqual(m4.officialKm, 33.7, 'Line 4 loop operating mileage should be 33.7 km');
 assert(m4.kmNote.includes('22.0'), 'Line 4 kmNote should document 22.0 km independent track');
 const m5 = V.computeLineMetrics('l0019', linesMap, stops, lineGroups, timeline);
 assert.strictEqual(m5.officialKm, 37.4, 'Line 5 current operating mileage incl. branch should be 37.4 km');
+const m6 = V.computeLineMetrics('l0020', linesMap, stops, lineGroups, timeline);
+assert.strictEqual(m6.officialKm, 32.3, 'Line 6 official operating mileage should be 32.3 km');
+const m17 = V.computeLineMetrics('l0032', linesMap, stops, lineGroups, timeline);
+assert.strictEqual(m17.officialKm, 41.6, 'Line 17 official operating mileage incl. Xicen ext should be 41.6 km');
+const m18 = V.computeLineMetrics('l0033', linesMap, stops, lineGroups, timeline);
+assert.strictEqual(m18.officialKm, 44.8, 'Line 18 official operating mileage incl. phase 2 should be 44.8 km');
+const mMag = V.computeLineMetrics('l0054', linesMap, stops, lineGroups, timeline);
+assert.strictEqual(mMag.officialKm, 29.9, 'Maglev official mainline operating mileage should be 29.9 km');
+const mAir = V.computeLineMetrics('l0011', linesMap, stops, lineGroups, timeline);
+assert.strictEqual(mAir.existingKm, 58.5, 'Airport Link phase 1 operating mileage should be 58.5 km');
+assert.strictEqual(mAir.approvedKm, 18.3, 'Airport Link posterior (10.1) + South Station branch (8.2) should be 18.3 km');
+assert.strictEqual(mAir.officialKm, 76.8);
 const m19 = V.computeLineMetrics('l0034', linesMap, stops, lineGroups, timeline);
 assert.strictEqual(m19.officialKm, 46.2);
+const m22 = V.computeLineMetrics('l0037', linesMap, stops, lineGroups, timeline);
+assert.strictEqual(m22.officialKm, 42.2, 'Line 22 Chongming Line official mileage should be 42.2 km');
 const m23 = V.computeLineMetrics('l0038', linesMap, stops, lineGroups, timeline);
 assert.strictEqual(m23.officialKm, 28.6);
 const mSfq = V.computeLineMetrics('l0067', linesMap, stops, lineGroups, timeline);
@@ -78,12 +92,13 @@ const netEx = V.computeNetworkMetrics(linesMap, stops, lineGroups, view, { phase
 const netAp = V.computeNetworkMetrics(linesMap, stops, lineGroups, view, { phaseActive: true, phases: new Set(['approved']) }, timeline);
 const netFut = V.computeNetworkMetrics(linesMap, stops, lineGroups, view, { phaseActive: true, phases: new Set(['future']) }, timeline);
 assert.strictEqual(netAll.total.km, undefined, 'Legacy chord total.km must stay absent');
-assert.strictEqual(netAll.mileage.existing, 961.6, 'Deduplicated existing network mileage must be 961.6 km');
-assert.strictEqual(netAll.mileage.metroOnlyExisting, 905.2, 'Metro-only (excl. Jinshan) existing mileage must be 905.2 km');
-assert.strictEqual(netAll.mileage.approved, 599.4, 'Approved + near-term mileage must be 599.4 km');
-assert.strictEqual(netAll.mileage.total, 1561.0, 'Total authoritative mileage must be 1561.0 km');
-assert.strictEqual(netEx.mileage.active, 961.6);
-assert.strictEqual(netAp.mileage.active, 599.4);
+assert.strictEqual(netAll.mileage.existing, 956.0, 'Deduplicated existing network mileage must be 956.0 km');
+assert.strictEqual(netAll.mileage.metroOnlyExisting, 899.6, 'Metro-only (excl. Jinshan & off-map Pujiang 6.7) existing mileage must be 899.6 km');
+assert(Math.abs((netAll.mileage.metroOnlyExisting + 6.7) - 906.0) <= 0.5, 'Metro-only + Pujiang 6.7 km must reconcile with 2025-end official 906 km');
+assert.strictEqual(netAll.mileage.approved, 599.3, 'Approved + near-term mileage must be 599.3 km');
+assert.strictEqual(netAll.mileage.total, 1555.3, 'Total authoritative mileage must be 1555.3 km');
+assert.strictEqual(netEx.mileage.active, 956.0);
+assert.strictEqual(netAp.mileage.active, 599.3);
 assert.strictEqual(netFut.mileage.active, null, 'Unapproved future phase must not display fabricated km');
 assert(netAll.total.stations > 700, 'Physical stations expected >700, got ' + netAll.total.stations);
 assert(netEx.active.stations > 350 && netEx.active.stations < netAll.total.stations);
@@ -102,7 +117,7 @@ assert(stMetrics.lineDetails.every((d) => d.cumKm === undefined && d.totalKm ===
 const htmlSrc = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const viewerSrc = fs.readFileSync(path.join(ROOT, 'src/viewer.js'), 'utf8');
 assert.strictEqual(typeof V.formatKm, 'function', 'formatKm must be exported from viewer_core');
-assert.strictEqual(V.formatKm(961.6), '961.6');
+assert.strictEqual(V.formatKm(956.0), '956.0');
 assert.strictEqual(V.formatKm(null), '—');
 assert(htmlSrc.includes('id="nsKm"') && htmlSrc.includes('id="tlKm"'), 'Authoritative mileage elements #nsKm and #tlKm must exist in index.html');
 for (const forbidden of ['id="tlApproveKm"', 'id="tlBuildKm"', 'lp-seg-dist']) {
