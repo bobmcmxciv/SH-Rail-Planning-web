@@ -413,26 +413,28 @@
   // 收在 VIEWER_CORE.parseNetIndex（单测覆盖）。lineinfo.md（线路手填介绍）同回退链
   //（2026-11-23 增）：缺失＝静默无信息节。
   const NET_BASES = ['net', 'build/net'];   // 正式版数据回退链（发布 docs/ 有 net/；本地预览走 build/net）
+  const NET_VER = '?v=20261202b';
   async function fetchNetFiles() {
     let lastErr = null;
     for (const base of NET_BASES) {
       // 本地预览位（build/net）每次向本地服务重新验证：python http.server 只发 Last-Modified
       // 不发 Cache-Control，浏览器按启发式新鲜度直接吃旧缓存——flatten 刚重生成、用户
-      // 刷新后仍看到旧数据（2026-11-22 抓包）。发布位 net/ 保持默认，照常吃 CDN 缓存。
+      // 刷新后仍看到旧数据（2026-11-22 抓包）。发布位 net/ 附版本串兼顾 CDN 长期缓存与发版即时刷新。
       const opts = base === 'build/net' ? { cache: 'no-cache' } : undefined;
+      const vq = base === 'build/net' ? '' : NET_VER;
       let linesFC;
       try {
-        linesFC = await fetchJSON(base + '/lines.geojson', opts);
+        linesFC = await fetchJSON(base + '/lines.geojson' + vq, opts);
       } catch (e) { lastErr = e; continue; }
       let stopsFC = { type: 'FeatureCollection', features: [] };
       try {
-        stopsFC = await fetchJSON(base + '/stops.geojson', opts);
+        stopsFC = await fetchJSON(base + '/stops.geojson' + vq, opts);
       } catch (e) {
         console.warn('提示：' + base + '/stops.geojson 缺失，按零站处理（' + (e && e.message) + '）');
       }
       let indexOrder = null, lineGroups = null, stationGroups = null;
       try {
-        const idx = await fetchJSON(base + '/index.json', opts);
+        const idx = await fetchJSON(base + '/index.json' + vq, opts);
         // fmt 名单外的 index 整份视同不存在、字段类型不符视同缺省；唯 @3 而 stationGroups 非数组
         //＝数据契约被破坏（嵌套组会被画成平铺），按无嵌套（各组顶层）处理并告警——不抛
         //（启动期抛错＝整页黑屏）
@@ -446,17 +448,17 @@
       // 不影响地图（连 console 都不打——没写信息是常态，不是异常）
       let lineInfo = null;
       try {
-        lineInfo = V.parseLineInfo(await fetchText(base + '/lineinfo.md', opts));
+        lineInfo = V.parseLineInfo(await fetchText(base + '/lineinfo.md' + vq, opts));
       } catch (e) { /* 无 lineinfo.md＝一切线组无信息节 */ }
       // links.md（相关链接，2026-11-28：链接从 lineinfo.md 剥离成独立文件，用户手填；
       // 一链多 tag）：缺失/失败＝静默无链接区（同 lineinfo 口径——没写是常态不是异常）
       let links = null;
       try {
-        links = V.parseLinks(await fetchText(base + '/links.md', opts));
+        links = V.parseLinks(await fetchText(base + '/links.md' + vq, opts));
       } catch (e) { /* 无 links.md＝一切线路无链接区 */ }
       let timeline = null;
       try {
-        timeline = await fetchJSON(base + '/timeline.json', opts);
+        timeline = await fetchJSON(base + '/timeline.json' + vq, opts);
       } catch (e) { /* 无 timeline.json＝使用内置默认阶段年份兜底 */ }
       return { linesFC, stopsFC, base, indexOrder, lineGroups, stationGroups, lineInfo, links, timeline };
     }
@@ -534,10 +536,44 @@
     for (const line of S.linesMap.values()) if (lineOtherProvince(line)) ids.push(line.lineId);
     return ids;
   }
+  function getHistoricalAlign(id) {
+    return (S.timeline && S.timeline.historicalAlignments && S.timeline.historicalAlignments[id]) || null;
+  }
+  function isExistingOnlyStatic() {
+    return !S.tl.active && S.phaseActive && S.phases && S.phases.size === 1 && S.phases.has('existing');
+  }
+  // 将历史线位折线按中途停靠站坐标切分为连续子段（顶点精准衔接、零缺口）
+  function splitPolylineAtCoords(rawCoords, stopCoords) {
+    if (!Array.isArray(rawCoords) || rawCoords.length < 2) return [];
+    const cutIdxs = [0];
+    let searchFrom = 0;
+    for (const sc of stopCoords || []) {
+      if (!Array.isArray(sc) || sc.length < 2) continue;
+      let bestI = searchFrom;
+      let bestD = Infinity;
+      for (let i = searchFrom; i < rawCoords.length; i++) {
+        const d = Math.hypot(rawCoords[i][0] - sc[0], rawCoords[i][1] - sc[1]);
+        if (d < bestD) { bestD = d; bestI = i; }
+      }
+      if (bestI > cutIdxs[cutIdxs.length - 1] && bestI < rawCoords.length - 1) {
+        cutIdxs.push(bestI);
+        searchFrom = bestI;
+      }
+    }
+    cutIdxs.push(rawCoords.length - 1);
+    const out = [];
+    for (let k = 0; k + 1 < cutIdxs.length; k++) {
+      const sl = rawCoords.slice(cutIdxs[k], cutIdxs[k + 1] + 1);
+      if (sl.length >= 2) out.push(sl);
+    }
+    return out;
+  }
   function renderLinesFC() {
     S.dispBbox = new Map();
     const dc = S.dispCoord;
     const veilSkip = veilFocusSkipSet();
+    const existingOnly = isExistingOnlyStatic();
+    const histL5 = existingOnly ? getHistoricalAlign('l0019-branch') : null;
     // 深图态分期段级调光（2026-11-27 裁定「未选期 0.5、选中段罩上重画全亮」的落点）：
     // feature 是段级的，dim 位按 V.deepPhaseDimBit 逐段覆写（选中段 0——罩上重画层同宽
     // 同色覆盖底线；未选段 1 → 0.5；他省线恒 1 照旧）。浅色态/非分期恒走线级 dim（逐位
@@ -552,6 +588,7 @@
         || S.arrowSet.has(line.lineId)
         || (veilSkip != null && veilSkip.has(line.lineId));
       for (const seg of line.segments) {
+        if (histL5 && line.lineId === 'l0038' && seg.segIndex >= 17 && seg.segIndex <= 20) continue;
         const coords = [];
         for (const pt of seg.coords) {
           if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
@@ -572,6 +609,17 @@
         });
       }
       S.dispBbox.set(line.lineId, bb);
+    }
+    if (histL5 && Array.isArray(histL5.coords) && histL5.coords.length >= 2) {
+      const hCoords = histL5.coords.map((pt) => dc(pt[0], pt[1]));
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: hCoords },
+        properties: {
+          lineId: 'l0019', name: '5号线', color: histL5.color || '#944D9A',
+          segStatus: 'existing', segIndex: 900, dim: 0, dash: 0, province: 0, sharedOffset: 0,
+        },
+      });
     }
     return { type: 'FeatureCollection', features };
   }
@@ -642,10 +690,18 @@
     // 大圈）与 dark（黑边加粗）为渲染开关位。坐标过 S.dispCoord（同 renderLinesFC）。
     S.dispStopsBbox = null;
     const dc = S.dispCoord;
+    const existingOnly = isExistingOnlyStatic();
+    const histL5 = existingOnly ? getHistoricalAlign('l0019-branch') : null;
+    const hideL23Sids = histL5 ? new Set(['l0038-s18', 'l0038-s19', 'l0038-s20', 'l0038-s21', 'l0038-s22']) : null;
     const features = [];
     for (const pin of S.view.pins) {
+      if (hideL23Sids && hideL23Sids.has(pin.key)) continue;
       let stroke, dark = 0;
-      if (pin.kind === 'group' && pin.groupType === 'junction') { stroke = junctionStroke(pin.lineIds); }
+      if (histL5 && pin.key === 'l0019-s08') {
+        // 既有现状模式：23号线尚未开通，5号线东川路为单线高架站（紫色描边）
+        stroke = histL5.color || '#944D9A';
+        dark = 0;
+      } else if (pin.kind === 'group' && pin.groupType === 'junction') { stroke = junctionStroke(pin.lineIds); }
       else if (pin.kind === 'group' || pin.groupType === 'out-of-station') { stroke = '#000000'; dark = 1; }
       else {
         const line = S.linesMap.get(pin.lineId);
@@ -658,6 +714,22 @@
         geometry: { type: 'Point', coordinates: [p[0], p[1]] },
         properties: { key: pin.key, name: pin.name, lineId: pin.lineId || '', big: pin.big ? 1 : 0, dark, stroke, dim: pinDimmed(pin), phaseMatch: S.phaseActive && phaseUnitMatches(pin) ? 1 : 0, province: pinOtherProvinceOnly(pin) ? 1 : 0, members: pinMembers(pin) },
       });
+    }
+    if (histL5 && Array.isArray(histL5.stops)) {
+      const l5Color = histL5.color || '#944D9A';
+      for (const st of histL5.stops) {
+        if (!st || !Array.isArray(st.coord) || st.coord.length < 2) continue;
+        const p = dc(st.coord[0], st.coord[1]);
+        S.dispStopsBbox = mergeBbox(S.dispStopsBbox, [p[0], p[1], p[0], p[1]]);
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [p[0], p[1]] },
+          properties: {
+            key: st.sid, name: st.name, lineId: 'l0019', big: 0, dark: 0,
+            stroke: l5Color, dim: 0, phaseMatch: 1, province: 0, members: ['l0019'],
+          },
+        });
+      }
     }
     return { type: 'FeatureCollection', features };
   }
@@ -1709,6 +1781,8 @@
       : (S.station != null && S.focus == null ? S.station.memberIds
         : (S.focus != null ? (S.lineGroups.ofLine.get(S.focus) || { members: [S.focus] }).members : []));
     const dc = S.dispCoord;
+    const existingOnly = isExistingOnlyStatic();
+    const histL5 = existingOnly ? getHistoricalAlign('l0019-branch') : null;
     const features = [];
     for (const lid of members) {
       const line = S.linesMap.get(lid);
@@ -1720,6 +1794,7 @@
       if (S.blendSet.has(lid) || S.fadeSet.has(lid) || S.arrowSet.has(lid)) continue;
       for (const seg of line.segments) {
         if (S.phaseActive && !S.phases.has(seg.segStatus)) continue;
+        if (histL5 && line.lineId === 'l0038' && seg.segIndex >= 17 && seg.segIndex <= 20) continue;
         const coords = [];
         for (const pt of seg.coords) {
           if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
@@ -1734,6 +1809,17 @@
             sharedOffset: Number.isFinite(seg.sharedOffset) ? seg.sharedOffset : 0 },   // 共线段偏移（见 lineLayerDef 注）
         });
       }
+    }
+    if (histL5 && Array.isArray(histL5.coords) && histL5.coords.length >= 2) {
+      const hCoords = histL5.coords.map((pt) => dc(pt[0], pt[1]));
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: hCoords },
+        properties: {
+          lineId: 'l0019', name: '5号线', color: histL5.color || '#944D9A',
+          segStatus: 'existing', segIndex: 900, dash: 0, sharedOffset: 0,
+        },
+      });
     }
     return { type: 'FeatureCollection', features };
   }
@@ -3520,6 +3606,14 @@
               anchorLat = stg.anchorLat;
             }
           }
+          // 东川路（g:g0113，出闸换乘）：23号线开通前仅5号线北侧高架站存在，标签锚定在5号线东川路站位
+          if (label.key === 'g:g0113' && openedLineIds.indexOf('l0038') < 0) {
+            const sL5Dc = (S.stops || []).find((s) => s.sid === 'l0019-s08');
+            if (sL5Dc && Number.isFinite(sL5Dc.lon) && Number.isFinite(sL5Dc.lat)) {
+              anchorLon = sL5Dc.lon;
+              anchorLat = sL5Dc.lat;
+            }
+          }
           // 人民广场（g:g0023）：2000-06-11 2号线初通时称「人民公园」尚未一票换乘，2000-08-10 更名为「人民广场」并实现1/2号线站内换乘
           if (label.key === 'g:g0023' && (tlDispT < 2000.61 - 1e-4 || holdPreRenameOf('g:g0023'))) {
             const hasL1 = openedLineIds.indexOf('l0015') >= 0;
@@ -3639,8 +3733,41 @@
           }));
           return acc;
         }, [])
-      : S.dispLabels;
-    const labels = S.phaseActive ? baseLabels.filter((label) => otherProvinceOnlyIds(label.lineIds)
+      : (() => {
+          if (!isExistingOnlyStatic()) return S.dispLabels;
+          const histL5 = getHistoricalAlign('l0019-branch');
+          if (!histL5) return S.dispLabels;
+          const hideKeys = new Set(['l0038-s19', 'l0038-s20', 'l0038-s21', 'l0038-s22']);
+          const sL5Dc = (S.stops || []).find((s) => s.sid === 'l0019-s08');
+          const out = [];
+          for (const lb of S.dispLabels) {
+            if (hideKeys.has(lb.key)) continue;
+            if (lb.key === 'g:g0113' && sL5Dc) {
+              out.push(Object.assign({}, lb, { lon: sL5Dc.lon, lat: sL5Dc.lat, group: false, lineIds: ['l0019'] }));
+            } else {
+              out.push(lb);
+            }
+          }
+          for (const st of histL5.stops || []) {
+            if (!st || !Array.isArray(st.coord) || st.coord.length < 2) continue;
+            out.push({
+              key: st.sid, name: st.name, lon: st.coord[0], lat: st.coord[1],
+              group: false, lineIds: ['l0019'], histStatic: true,
+            });
+          }
+          return out;
+        })();
+    if (S.tl.active && Array.isArray(S.tl.histLabels) && S.tl.histLabels.length) {
+      for (let hi = 0; hi < S.tl.histLabels.length; hi++) {
+        const hl = S.tl.histLabels[hi];
+        if (hl.openTime > S.tl.currentTime + tlLabelTol) continue;
+        const cmpRetire = hl.retireUseDispTime ? tlDispT : S.tl.currentTime;
+        const holdForRename = Boolean(hl.renameHoldKey && holdPreRenameOf(hl.renameHoldKey));
+        if (!holdForRename && Number.isFinite(hl.retireTime) && cmpRetire >= hl.retireTime - 1e-4) continue;
+        baseLabels.push(Object.assign({}, hl, { displayName: hl.name }));
+      }
+    }
+    const labels = S.phaseActive ? baseLabels.filter((label) => label.histStatic || otherProvinceOnlyIds(label.lineIds)
       || phaseUnitMatches({ kind: label.group ? 'group' : 'stop', key: label.key, groupId: label.groupId, groupType: label.groupType })) : baseLabels;
     // 分期态 dimmedSet 换传「他省集」（2026-11-27 深图态高亮策略：标签联动口径沿用）：
     // 浅色态分期 S.dimmed 本就只有他省（等价替换）；深图态分期 S.dimmed 被 dim 扩展成
@@ -3657,10 +3784,11 @@
       const present = new Set(items.map((x) => x.key));
       const ab = timelineActiveBatchAt(S.tl.currentTime);
       if (ab) {
+        const abLids = Array.isArray(ab.memberLineIds) && ab.memberLineIds.length ? ab.memberLineIds : [ab.lineId, ab.mainId];
         for (let bi = 0; bi < baseLabels.length; bi++) {
           const lb = baseLabels[bi];
           const lids = Array.isArray(lb.lineIds) ? lb.lineIds : [];
-          if (lids.indexOf(ab.lineId) < 0 && lids.indexOf(ab.mainId) < 0) continue;
+          if (!lids.some((lid) => abLids.indexOf(lid) >= 0)) continue;
           const tReach = ab.labelReach && ab.labelReach.get(lb.key);
           if (tReach != null && tReach > S.tl.currentTime + tlLabelTol) continue;
           lb.tlActive = true;
@@ -3874,9 +4002,9 @@
   // 恒定线路里程推进速度（约 5.2 km/s @ 1×），取代按站数恒定：
   // 无论市区密站线、大站距市域快线（16/17/22/机场联络线/南枫线等）还是无站点远景预控通道，
   // 线头与视口均保持一致的物理移动速率，彻底杜绝大站距及无站点线路视口飞速掠过！
-  function tlBatchTargetDrawSec(_segCount, totalKm) {
+  function tlBatchTargetDrawSec(_segCount, totalKm, extraSec) {
     const km = Number.isFinite(totalKm) ? Math.max(0.5, totalKm) : 5;
-    return Math.max(1.5, Math.min(14.0, 0.55 + km / 5.2));
+    return Math.max(1.5, Math.min(16.0, 0.55 + km / 5.2 + (Number.isFinite(extraSec) ? extraSec : 0)));
   }
 
   // 线性巡航缓动：前 14% 柔和起速、中间 72% 纯匀速巡航、后 14% 柔和落停
@@ -3950,6 +4078,12 @@
     //    联络线不单独排在最后队列中，而是在本线排程完成后挂载到所连后开通主线的同一时段同步出现！
     const rawBatches = [];
     const connectorLines = [];
+    const histL5 = getHistoricalAlign('l0019-branch');
+    const histXlh = getHistoricalAlign('l0015-xinlonghua');
+    const xlhSubCoords = (histXlh && Array.isArray(histXlh.coords))
+      ? splitPolylineAtCoords(histXlh.coords, (histXlh.stops || []).map((st) => st.coord))
+      : [];
+    const xlhUndergroundRepls = [];
     for (const line of S.linesMap.values()) {
       const isConnector = (Array.isArray(line.connects) && line.connects.length > 0) || line.layer === '联络线';
       if (isConnector) {
@@ -3959,7 +4093,7 @@
       const rank = V.lineLayerRank(line);
       const isLocal = rank !== 'displayOnly' && rank !== 'hidden';
       const rawMainId = S.lineGroups.mainOf.get(line.lineId) || line.lineId;
-      // 示范区线三段统一归并至主线排序键：进虹桥段(l0068: 虹桥→芳虹风井)先于主段(l0067: 芳虹风井→前湾公园→水乡客厅)与出省段(l0069)展开
+      // 示范区线三段统一归并至主线排序键：后续合并为单批次从虹桥→水乡客厅→省界一气呵成展开
       const mainId = (line.lineId === 'l0067' || line.lineId === 'l0068' || line.lineId === 'l0069') ? 'l0067' : rawMainId;
       const mainLine = S.linesMap.get(mainId) || line;
       const branchRank = (line.lineId === 'l0068') ? -1 : ((line.lineId === mainId) ? 0 : 1);
@@ -3984,19 +4118,26 @@
       let i = 0;
       while (i < segList.length) {
         let j = i;
-        while (j + 1 < segList.length
-          && Math.abs(metas[j + 1].time - metas[i].time) < 1e-4
-          && (metas[j + 1].label || '') === (metas[i].label || '')
-          && Boolean(metas[j + 1].handover) === Boolean(metas[i].handover)) j++;
+        let forceL23Unified = false;
+        if (line.lineId === 'l0038' && histL5 && segList[i].segIndex <= 20) {
+          // 23号线一期全线（seg 0..20）：不再拆为2003移交段+2028新建段，先收回5号线原高架支线再从闵行开发区一气呵成画到上海体育场
+          while (j + 1 < segList.length && segList[j + 1].segIndex <= 20) j++;
+          forceL23Unified = true;
+        } else {
+          while (j + 1 < segList.length
+            && Math.abs(metas[j + 1].time - metas[i].time) < 1e-4
+            && (metas[j + 1].label || '') === (metas[i].label || '')
+            && Boolean(metas[j + 1].handover) === Boolean(metas[i].handover)) j++;
+        }
         const batchLen = j - i + 1;
         const prevEarlier = i > 0 && metas[i - 1].time < metas[i].time - 1e-4;
         const nextEarlier = j + 1 < segList.length && metas[j + 1].time < metas[i].time - 1e-4;
-        const reverseGrow = !prevEarlier && nextEarlier;
+        const reverseGrow = forceL23Unified ? true : (!prevEarlier && nextEarlier);
 
-        const ho = metas[i].handover || null;
+        const ho = forceL23Unified ? null : (metas[i].handover || null);
         const effMainId = (ho && ho.mainId) || mainId;
         const effLineName = (ho && ho.lineName) || (mainLine && mainLine.name) || line.name || line.lineId;
-        const effLabel = (ho && ho.label) || metas[i].label || '';
+        const effLabel = forceL23Unified ? '23号线一期全线（闵行开发区—上海体育场）' : ((ho && ho.label) || metas[i].label || '');
 
         const items = [];
         let batchTotalKm = 0;
@@ -4004,7 +4145,14 @@
         for (let k = 0; k < batchLen; k++) {
           const idx = reverseGrow ? (j - k) : (i + k);
           const sg = segList[idx];
-          const meta = metas[idx];
+          const rawMeta = metas[idx];
+          const meta = forceL23Unified
+            ? Object.assign({}, rawMeta, {
+                time: 2028.95, open: '预计2028-12', stage: 'approved',
+                buildTime: 2022.71, build: '2022-09', approveTime: 2018.95, approve: '2018-12',
+                handover: null,
+              })
+            : rawMeta;
           const rawCoords = [];
           for (const pt of sg.coords) {
             if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
@@ -4017,12 +4165,64 @@
           const cumDist = V.polylineCumDistKm(coords);
           const totalKm = cumDist[cumDist.length - 1] || 0;
           const wLen = Math.max(0.05, totalKm);
-          const sk = meta.stageFrom + '-' + meta.stageTo;
+          const sk = rawMeta.stageFrom + '-' + rawMeta.stageTo;
           const stSum = stageChordSum.get(sk) || 0;
-          const officialNetKm = (isLocal && Number.isFinite(meta.netKm) && meta.netKm > 0 && stSum > 0)
-            ? (meta.netKm * (wLen / stSum)) : 0;
+          const officialNetKm = (isLocal && Number.isFinite(rawMeta.netKm) && rawMeta.netKm > 0 && stSum > 0)
+            ? (rawMeta.netKm * (wLen / stSum)) : 0;
+
+          // 1号线1993-2004老东侧地面线位（漕宝路—新龙华—锦江乐园）：2004-10-30 2.2km西移入地拨接改线至地下上海南站
+          if (line.lineId === 'l0015' && (sg.segIndex === 22 || sg.segIndex === 23) && xlhSubCoords.length === 2) {
+            xlhUndergroundRepls.push({
+              batchKey: line.lineId + ':' + i + '-' + j,
+              lineId: line.lineId,
+              mainId,
+              segIndex: sg.segIndex,
+              color: line.color || '#E91B39',
+              dash,
+              isLocal,
+              stage: meta.stage || 'opened',
+              sharedOffset: Number.isFinite(sg.sharedOffset) ? sg.sharedOffset : 0,
+              openTime: 2004.83,
+              approveTime: null,
+              approveText: '',
+              buildTime: null,
+              buildText: '',
+              handover: null,
+              startTime: 1993.41,
+              endTime: 1993.41,
+              activateAtDispTime: 2004.83,
+              renameHoldKey: 'g:g0061',
+              coords,
+              cumDist,
+              totalKm,
+              officialNetKm,
+            });
+            const subRaw = xlhSubCoords[sg.segIndex === 22 ? 0 : 1];
+            const hCoords = subRaw.map((pt) => dc(pt[0], pt[1]));
+            for (const hc of hCoords) bbox = mergeBbox(bbox, [hc[0], hc[1], hc[0], hc[1]]);
+            const hCum = V.polylineCumDistKm(hCoords);
+            const hTot = hCum[hCum.length - 1] || 0;
+            const hWLen = Math.max(0.05, hTot);
+            batchTotalKm += hWLen;
+            const xlhStop = sg.segIndex === 22 && histXlh && Array.isArray(histXlh.stops) ? histXlh.stops[0] : null;
+            items.push({
+              idx, sg, meta, itemLineId: line.lineId,
+              coords: hCoords, cumDist: hCum, totalKm: hTot, officialNetKm,
+              histId: 'l0015-xinlonghua',
+              retireTime: 2004.83,
+              retireUseDispTime: true,
+              renameHoldKey: 'g:g0061',
+              histEndStop: xlhStop ? {
+                sid: xlhStop.sid, name: xlhStop.name, coord: xlhStop.coord,
+                color: histXlh.color || '#E91B39', lineId: 'l0015',
+                retireTime: 2004.83, retireUseDispTime: true, renameHoldKey: 'g:g0061',
+              } : null,
+            });
+            continue;
+          }
+
           batchTotalKm += wLen;
-          items.push({ idx, sg, meta, coords, cumDist, totalKm, officialNetKm });
+          items.push({ idx, sg, meta, itemLineId: line.lineId, coords, cumDist, totalKm, officialNetKm });
         }
         if (items.length) {
           rawBatches.push({
@@ -4030,17 +4230,19 @@
             lineId: line.lineId,
             mainId,
             effMainId,
+            memberLineIds: [line.lineId],
             branchRank,
             lineName: effLineName,
             sortKey: lineSortRank(mainLine, effLineName),
             color: line.color || '#888888',
             dash,
             isLocal,
-            openTime: metas[i].time,
-            openText: metas[i].open || '',
+            openTime: forceL23Unified ? 2028.95 : metas[i].time,
+            openText: forceL23Unified ? '预计2028-12' : (metas[i].open || ''),
             label: effLabel,
-            stage: metas[i].stage || 'future',
+            stage: forceL23Unified ? 'approved' : (metas[i].stage || 'future'),
             handover: ho,
+            retractHistId: forceL23Unified ? 'l0019-branch' : null,
             reverseGrow,
             items,
             batchTotalKm,
@@ -4049,6 +4251,85 @@
         }
         i = j + 1;
       }
+    }
+
+    // 5号线一期（2003-11-25）：直接从莘庄一次性直通画至闵行开发区（经真实90°高架弯道与原5号线高架4站，不拆分主/支线）
+    if (histL5 && Array.isArray(histL5.coords) && histL5.coords.length >= 2) {
+      const bL5 = rawBatches.find((b) => b.lineId === 'l0019' && Math.abs(b.openTime - 2003.90) < 0.02);
+      if (bL5) {
+        const l5Stops = Array.isArray(histL5.stops) ? histL5.stops : [];
+        const l5SubPolys = splitPolylineAtCoords(histL5.coords, l5Stops.map((st) => st.coord));
+        const subLens = l5SubPolys.map((pl) => {
+          const dcPl = pl.map((pt) => dc(pt[0], pt[1]));
+          return { coords: dcPl, cumDist: V.polylineCumDistKm(dcPl) };
+        });
+        const totalSubKm = subLens.reduce((acc, o) => acc + Math.max(0.05, o.cumDist[o.cumDist.length - 1] || 0), 0) || 1;
+        for (let si = 0; si < subLens.length; si++) {
+          const o = subLens[si];
+          const totKm = o.cumDist[o.cumDist.length - 1] || 0;
+          const wLen = Math.max(0.05, totKm);
+          for (const hc of o.coords) bL5.bbox = mergeBbox(bL5.bbox, [hc[0], hc[1], hc[0], hc[1]]);
+          bL5.batchTotalKm += wLen;
+          const endSt = l5Stops[si] || null;
+          bL5.items.push({
+            idx: 100 + si,
+            sg: { segIndex: 100 + si, segStatus: 'existing', sharedOffset: 0 },
+            meta: {
+              open: '2003-11-25', time: 2003.90, stage: 'opened',
+              build: '2000-08', buildTime: 2000.60, approve: '1999-12', approveTime: 1999.95,
+              handover: null,
+            },
+            itemLineId: 'l0019',
+            coords: o.coords,
+            cumDist: o.cumDist,
+            totalKm: totKm,
+            officialNetKm: 5.8 * (wLen / totalSubKm),
+            histId: 'l0019-branch',
+            histEndStop: endSt ? {
+              sid: endSt.sid, name: endSt.name, coord: endSt.coord,
+              color: histL5.color || '#944D9A', lineId: 'l0019',
+            } : null,
+          });
+        }
+        bL5.label = '一期工程（莘庄—闵行开发区）';
+      }
+    }
+
+    // 示范区线全线合一：将进虹桥(l0068)、主线(l0067)与省界衔接段(l0069)合并为单一连续批次，不再拆分芳虹风井/省界
+    const sfqIdx68 = rawBatches.findIndex((b) => b.lineId === 'l0068');
+    const sfqIdx67 = rawBatches.findIndex((b) => b.lineId === 'l0067' && Math.abs(b.openTime - 2029.95) < 0.05);
+    const sfqIdx69 = rawBatches.findIndex((b) => b.lineId === 'l0069');
+    if (sfqIdx68 >= 0 && sfqIdx67 >= 0) {
+      const b68 = rawBatches[sfqIdx68];
+      const b67 = rawBatches[sfqIdx67];
+      const b69 = sfqIdx69 >= 0 ? rawBatches[sfqIdx69] : null;
+      const mergedItems = b68.items.concat(b67.items);
+      let mergedBbox = mergeBbox(b68.bbox, b67.bbox);
+      const mergedKm = b68.batchTotalKm + b67.batchTotalKm;
+      if (b69) {
+        for (const it of b69.items) {
+          mergedItems.push(Object.assign({}, it, { parallelWithPrev: true }));
+        }
+        mergedBbox = mergeBbox(mergedBbox, b69.bbox);
+      }
+      const unifiedSfq = Object.assign({}, b67, {
+        key: 'l0067:0-11',
+        lineId: 'l0067',
+        mainId: 'l0067',
+        effMainId: 'l0067',
+        memberLineIds: b69 ? ['l0068', 'l0067', 'l0069'] : ['l0068', 'l0067'],
+        branchRank: 0,
+        lineName: '示范区线',
+        label: '全线（虹桥2号航站楼—水乡客厅—省界）',
+        items: mergedItems,
+        batchTotalKm: mergedKm,
+        bbox: mergedBbox,
+      });
+      const dropSet = new Set([b68, b67, b69].filter(Boolean));
+      for (let ri = rawBatches.length - 1; ri >= 0; ri--) {
+        if (dropSet.has(rawBatches[ri])) rawBatches.splice(ri, 1);
+      }
+      rawBatches.push(unifiedSfq);
     }
 
     rawBatches.sort((a, b) => a.openTime - b.openTime
@@ -4071,6 +4352,9 @@
     }
 
     const batchesOut = [];
+    const histStopRecords = new Map();
+    const l5BranchSegsOut = [];
+    let l5BranchRetractWindow = null;
     for (let gi = 0; gi < openGroups.length; gi++) {
       const grp = openGroups[gi];
       const T0 = grp.anchor;
@@ -4100,25 +4384,48 @@
           dwellEndTime = drawEndTime;
         }
         const drawSpan = Math.max(0.002, drawEndTime - slotStart);
-        const targetDrawSec = tlBatchTargetDrawSec(b.items.length, b.batchTotalKm);
+        let retractEndTime = null;
+        let lineDrawStart = slotStart;
+        let lineDrawSpan = drawSpan;
+        if (b.retractHistId === 'l0019-branch') {
+          // 23号线开通批次：前 24% 时段先收回5号线原高架支线，后 76% 从闵行开发区连续画满23号线全线
+          const retractSpan = drawSpan * 0.24;
+          retractEndTime = slotStart + retractSpan;
+          lineDrawStart = retractEndTime;
+          lineDrawSpan = Math.max(0.001, drawEndTime - lineDrawStart);
+          l5BranchRetractWindow = { start: slotStart, end: retractEndTime };
+        }
+        const targetDrawSec = tlBatchTargetDrawSec(b.items.length, b.batchTotalKm, retractEndTime ? 2.2 : 0);
         const dwellSpan = Math.max(0.0005, dwellEndTime - drawEndTime);
         // 统一按 1× 播放约 0.30 秒真实耗时折算站圈渐显窗，且不超过停顿期的 35%，
         // 彻底避免 3北/7号线 等窄时间窗线路画完后站点仅浮现一半！
         const batchFadeSpan = Math.max(0.0003, Math.min(0.016, (drawSpan / targetDrawSec) * 0.30, dwellSpan * 0.35));
         let accKm = 0;
+        let prevStartTime = lineDrawStart;
+        let prevEndTime = lineDrawStart;
         const batchStopReachesBySid = new Map();
+        const batchHistStops = [];
         for (const item of b.items) {
-          const wKm = Math.max(0.05, item.totalKm);
-          const f0 = b.batchTotalKm > 0 ? accKm / b.batchTotalKm : 0;
-          accKm += wKm;
-          const f1 = b.batchTotalKm > 0 ? accKm / b.batchTotalKm : 1;
-          // 严格匀速里程映射：整条线路相邻区段首尾严格衔接、零重叠，杜绝 activeTipCoord 来回跳动
-          const startTime = slotStart + f0 * drawSpan;
-          const endTime = slotStart + f1 * drawSpan;
-          segOpenByLineIdx.set(b.lineId + ':' + item.sg.segIndex, startTime);
+          let startTime, endTime;
+          if (item.parallelWithPrev) {
+            startTime = prevStartTime;
+            endTime = prevEndTime;
+          } else {
+            const wKm = Math.max(0.05, item.totalKm);
+            const f0 = b.batchTotalKm > 0 ? accKm / b.batchTotalKm : 0;
+            accKm += wKm;
+            const f1 = b.batchTotalKm > 0 ? accKm / b.batchTotalKm : 1;
+            // 严格匀速里程映射：整条线路相邻区段首尾严格衔接、零重叠，杜绝 activeTipCoord 来回跳动
+            startTime = lineDrawStart + f0 * lineDrawSpan;
+            endTime = lineDrawStart + f1 * lineDrawSpan;
+            prevStartTime = startTime;
+            prevEndTime = endTime;
+          }
+          const itemLid = item.itemLineId || b.lineId;
+          segOpenByLineIdx.set(itemLid + ':' + item.sg.segIndex, startTime);
           // 几何端点精确匹配站点（彻底杜绝含 arrow 端点线路的索引偏移）
-          const stStart = matchNearestStop(b.lineId, item.coords[0]);
-          const stEnd = matchNearestStop(b.lineId, item.coords[item.coords.length - 1]);
+          const stStart = item.histId ? null : matchNearestStop(itemLid, item.coords[0]);
+          const stEnd = item.histId ? null : matchNearestStop(itemLid, item.coords[item.coords.length - 1]);
           if (stStart) {
             recordStopReachSid(stStart.sid, startTime, item.meta.handover, batchFadeSpan);
             if (!batchStopReachesBySid.has(stStart.sid) || startTime < batchStopReachesBySid.get(stStart.sid)) {
@@ -4131,9 +4438,14 @@
               batchStopReachesBySid.set(stEnd.sid, endTime);
             }
           }
-          segsOut.push({
+          if (item.histEndStop) {
+            const hs = item.histEndStop;
+            histStopRecords.set(hs.sid, Object.assign({}, hs, { openTime: endTime, fadeSpan: batchFadeSpan }));
+            batchHistStops.push({ sid: hs.sid, name: hs.name, lineId: hs.lineId, reachTime: endTime, coord: dc(hs.coord[0], hs.coord[1]) });
+          }
+          const segRec = {
             batchKey: b.key,
-            lineId: b.lineId,
+            lineId: itemLid,
             mainId: b.mainId,
             segIndex: item.sg.segIndex,
             color: b.color,
@@ -4147,13 +4459,19 @@
             buildTime: Number.isFinite(item.meta.buildTime) ? item.meta.buildTime : null,
             buildText: item.meta.build || '',
             handover: item.meta.handover ? Object.assign({}, item.meta.handover) : null,
+            histId: item.histId || null,
+            retireTime: Number.isFinite(item.retireTime) ? item.retireTime : null,
+            retireUseDispTime: Boolean(item.retireUseDispTime),
+            renameHoldKey: item.renameHoldKey || null,
             startTime,
             endTime,
             coords: item.coords,
             cumDist: item.cumDist,
             totalKm: item.totalKm,
             officialNetKm: item.officialNetKm || 0,
-          });
+          };
+          segsOut.push(segRec);
+          if (item.histId === 'l0019-branch') l5BranchSegsOut.push(segRec);
         }
         if (b.isLocal && b.bbox) {
           const firstCoords = b.items[0].coords;
@@ -4164,19 +4482,28 @@
             const stObj = stopBySid.get(sid);
             if (!stObj) continue;
             const sc = dc(stObj.lon, stObj.lat);
-            batchStops.push({ name: stObj.name || '', lineId: b.lineId, reachTime: rt, coord: sc });
+            batchStops.push({ name: stObj.name || '', lineId: stObj.lineId || b.lineId, reachTime: rt, coord: sc });
             const pk = S.groupTree ? V.stopPinKeyOf(stObj, S.groupTree) : stObj.sid;
             const lk = (pk && S.pinByKey.get(pk) && S.pinByKey.get(pk).groupType === 'out-of-station' && S.pinByKey.get(pk).groupId != null)
               ? ('g:' + S.pinByKey.get(pk).groupId) : pk;
             if (lk && (!labelReach.has(lk) || rt < labelReach.get(lk))) labelReach.set(lk, rt);
           }
+          for (const hs of batchHistStops) {
+            batchStops.push({ name: hs.name, lineId: hs.lineId, reachTime: hs.reachTime, coord: hs.coord });
+            if (!labelReach.has(hs.sid) || hs.reachTime < labelReach.get(hs.sid)) labelReach.set(hs.sid, hs.reachTime);
+          }
           batchStops.sort((a, b2) => a.reachTime - b2.reachTime);
+          const l5MhCoord = (retractEndTime && histL5 && Array.isArray(histL5.stops) && histL5.stops.length)
+            ? dc(histL5.stops[histL5.stops.length - 1].coord[0], histL5.stops[histL5.stops.length - 1].coord[1])
+            : null;
           batchesOut.push({
             key: b.key,
             lineId: b.lineId,
             mainId: b.mainId,
             effMainId: b.effMainId,
+            memberLineIds: b.memberLineIds || [b.lineId],
             hasHandover: Boolean(b.handover),
+            retractEndTime,
             lineName: b.lineName,
             label: b.label,
             openText: b.openText,
@@ -4190,11 +4517,36 @@
             dwellEndTime,
             endTime: dwellEndTime,
             bbox: b.bbox,
-            startCoord: firstCoords[0],
+            startCoord: l5MhCoord || firstCoords[0],
             endCoord: lastCoords[lastCoords.length - 1],
             stops: batchStops,
             labelReach,
           });
+        }
+      }
+    }
+    // 2004-10-30 1号线西移入地替代段加入段表；并在23号线收回时段内逆序为5号线原高架支线4段与4站分配精确回缩窗
+    for (const repl of xlhUndergroundRepls) segsOut.push(repl);
+    if (l5BranchRetractWindow && l5BranchSegsOut.length) {
+      const rStart = l5BranchRetractWindow.start;
+      const rSpan = Math.max(0.001, l5BranchRetractWindow.end - rStart);
+      const revSegs = l5BranchSegsOut.slice().reverse(); // 闵行开发区→文井路→华宁路→金平路→东川路
+      const totRetKm = revSegs.reduce((acc, sg) => acc + Math.max(0.05, sg.totalKm), 0) || 1;
+      const l5Stops = (histL5 && Array.isArray(histL5.stops)) ? histL5.stops : [];
+      let accR = 0;
+      for (let ri = 0; ri < revSegs.length; ri++) {
+        const sg = revSegs[ri];
+        const wKm = Math.max(0.05, sg.totalKm);
+        const s0 = rStart + (accR / totRetKm) * rSpan;
+        accR += wKm;
+        const s1 = rStart + (accR / totRetKm) * rSpan;
+        sg.retireStartTime = s0;
+        sg.retireEndTime = s1;
+        // 对应高架站随回缩线头掠过逐座退场
+        const origIdx = l5BranchSegsOut.length - 1 - ri;
+        const stMeta = l5Stops[origIdx];
+        if (stMeta && histStopRecords.has(stMeta.sid)) {
+          histStopRecords.get(stMeta.sid).retireTime = s0 + (s1 - s0) * 0.08;
         }
       }
     }
@@ -4348,6 +4700,10 @@
         const best = candTimes.length ? Math.min(...candTimes) : 2035.0;
         stopTimeBySid.set(s.sid, best);
       }
+    }
+    // 1号线地下上海南站（l0015-s25）于2004-10-30 2.2km西移入地拨接改线时启用，此前1号线停靠东侧地面新龙华站（hist-l0015-xlh）
+    if (xlhSubCoords.length === 2) {
+      stopTimeBySid.set('l0015-s25', 2004.83);
     }
 
     // 24号线抵达上海科技馆（l0039-s12）的精确时间槽：此前18号线「迎春路」保持独立站台不与2号线合并
@@ -4774,12 +5130,58 @@
       const u = buildUnitTimeline(pill.key, pill.pin, true);
       if (u) { unitsOut.push(u); unitByKey.set(u.key, u); }
     }
+    // 注入历史已撤销/改线站点单元（5号线原高架4站 + 1号线原地面新龙华站），随历史退场时刻自动隐去
+    const histLabelsOut = [];
+    for (const hs of histStopRecords.values()) {
+      if (!hs || !Array.isArray(hs.coord) || hs.coord.length < 2) continue;
+      const p = dc(hs.coord[0], hs.coord[1]);
+      const uHist = {
+        key: hs.sid,
+        openTime: hs.openTime,
+        retireTime: Number.isFinite(hs.retireTime) ? hs.retireTime : null,
+        retireUseDispTime: Boolean(hs.retireUseDispTime),
+        renameHoldKey: hs.renameHoldKey || null,
+        isLocal: true,
+        stages: [{
+          fromTime: hs.openTime,
+          fadeSpan: hs.fadeSpan || 0.006,
+          distinctCount: 1,
+          isDeferred: false,
+          anchorLon: hs.coord[0],
+          anchorLat: hs.coord[1],
+          kind: 'pin',
+          feature: {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [p[0], p[1]] },
+            properties: {
+              key: hs.sid, name: hs.name, big: 0, dark: 0, deferred: 0,
+              stroke: hs.color || '#944D9A',
+            },
+          },
+        }],
+      };
+      unitsOut.push(uHist);
+      unitByKey.set(uHist.key, uHist);
+      histLabelsOut.push({
+        key: hs.sid,
+        name: hs.name,
+        lon: hs.coord[0],
+        lat: hs.coord[1],
+        group: false,
+        lineIds: [hs.lineId],
+        openTime: hs.openTime,
+        retireTime: Number.isFinite(hs.retireTime) ? hs.retireTime : null,
+        retireUseDispTime: Boolean(hs.retireUseDispTime),
+        renameHoldKey: hs.renameHoldKey || null,
+      });
+    }
     unitsOut.sort((a, b) => a.openTime - b.openTime);
 
     S.tl.segments = segsOut;
     S.tl.batches = batchesOut;
     S.tl.stationUnits = unitsOut;
     S.tl.unitByKey = unitByKey;
+    S.tl.histLabels = histLabelsOut;
     const baseEvents = (S.timeline && Array.isArray(S.timeline.keyEvents)) ? S.timeline.keyEvents.slice() : [];
     if (Number.isFinite(l24MergeT)) {
       baseEvents.push({
@@ -4828,11 +5230,11 @@
     S.tl.lastPinCount = '';
     S.tl.lastEventSig = '';
 
-    // 同步更新蓝图底影数据（如已建层）
+    // 同步更新蓝图底影数据（如已建层；仅展示现行/未来终局线位，不叠画已撤销历史旧线）
     if (S.map && S.map.getSource('tl-ghost')) {
       S.map.getSource('tl-ghost').setData({
         type: 'FeatureCollection',
-        features: segsOut.filter((sg) => sg.isLocal).map((sg) => ({
+        features: segsOut.filter((sg) => sg.isLocal && !sg.histId).map((sg) => ({
           type: 'Feature',
           geometry: { type: 'LineString', coordinates: sg.coords },
           properties: { color: sg.color, sharedOffset: sg.sharedOffset },
@@ -5104,10 +5506,12 @@
   }
   function segMatchesShowcaseEvent(sg, sh) {
     if (!sg || !sh || !sg.isLocal || sg.isConnector) return false;
+    if (sg.activateAtDispTime != null) return false;
     if (Array.isArray(sh.targets) && sh.targets.length) {
       for (let ti = 0; ti < sh.targets.length; ti++) {
         const tgt = sh.targets[ti];
         if (!Array.isArray(tgt) || tgt.length < 3) continue;
+        if (sg.histId === 'l0019-branch' && tgt[0] === 'l0038' && tgt[1] >= 17) return true;
         if (sg.lineId === tgt[0] && sg.segIndex >= tgt[1] && sg.segIndex <= tgt[2]) return true;
       }
       return false;
@@ -5322,9 +5726,61 @@
       return { color: sg.color, mainId: sg.mainId, switched: sg.handover ? 1 : 0 };
     };
 
+    const raCur = S.tl.renameAnim;
     for (let i = 0; i < segs.length; i++) {
       const sg = segs[i];
       const eff = effOfSeg(sg);
+      const holdRename = Boolean(sg.renameHoldKey && raCur && !raCur.swapped && raCur.key === sg.renameHoldKey);
+      // 历史改线替代段（如 2004-10-30 1号线西移入地替代东侧老地面线）：改线时刻前隐去，到达后即时切入
+      if (Number.isFinite(sg.activateAtDispTime)) {
+        if (holdRename || displayT < sg.activateAtDispTime - 1e-4) continue;
+        doneCount++;
+        handoverSwitched++;
+        if (sg.isLocal && !sg.isConnector) {
+          liveLines.add(eff.mainId);
+          liveKm += (sg.officialNetKm || 0);
+        }
+        doneFeats.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: sg.coords },
+          properties: { color: eff.color, dash: sg.dash, local: sg.isLocal ? 1 : 0, sharedOffset: sg.sharedOffset },
+        });
+        continue;
+      }
+      // 历史改线已撤销段（硬切换，如 1号线东侧地面新龙华段于 2004-10-30 撤销）
+      if (Number.isFinite(sg.retireTime)) {
+        const cmpR = sg.retireUseDispTime ? displayT : t;
+        if (!holdRename && cmpR >= sg.retireTime - 1e-4) {
+          handoverSwitched++;
+          continue;
+        }
+      }
+      // 历史支线动态收回段（如 23号线开通前平滑收回5号线原高架支线）
+      if (Number.isFinite(sg.retireStartTime) && Number.isFinite(sg.retireEndTime)) {
+        if (t >= sg.retireEndTime - 1e-6) {
+          handoverSwitched++;
+          continue;
+        }
+        if (t >= sg.retireStartTime) {
+          handoverSwitched++;
+          const retDur = Math.max(1e-6, sg.retireEndTime - sg.retireStartTime);
+          const rem = Math.max(0, Math.min(1, 1 - (t - sg.retireStartTime) / retDur));
+          const sliced = V.slicePolylineByRatio(sg.coords, sg.cumDist, sg.totalKm, rem);
+          if (sliced && sliced.tip) activeTipCoord = sliced.tip;
+          if (sliced && sliced.coords.length >= 2) {
+            if (sg.isLocal && !sg.isConnector) {
+              liveLines.add(eff.mainId);
+              liveKm += (sg.officialNetKm || 0) * rem;
+            }
+            activeFeats.push({
+              type: 'Feature',
+              geometry: { type: 'LineString', coordinates: sliced.coords },
+              properties: { color: eff.color, sharedOffset: sg.sharedOffset },
+            });
+          }
+          continue;
+        }
+      }
       if (sg.startTime > t) {
         // 线路批复 / 线路开工拉远闪动展示态：严格按目标区段清单高亮对应线路（排除联络线干扰）
         if (shHi && segMatchesShowcaseEvent(sg, shHi)) {
@@ -5443,9 +5899,18 @@
     const units = S.tl.stationUnits || [];
 
     const raIcon = S.tl.renameAnim;
+    let retiredUnitCount = 0;
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (u.openTime > t + 1e-5) break;
+      if (Number.isFinite(u.retireTime)) {
+        const holdU = Boolean(u.renameHoldKey && raIcon && !raIcon.swapped && raIcon.key === u.renameHoldKey);
+        const cmpU = u.retireUseDispTime ? displayT : t;
+        if (!holdU && cmpU >= u.retireTime - 1e-4) {
+          retiredUnitCount++;
+          continue;
+        }
+      }
       const stgList = u.stages;
       const evalT = (raIcon && !raIcon.swapped && u.key === raIcon.key)
         ? Math.min(t - 0.02, Number.isFinite(raIcon.evTime) ? (raIcon.evTime - 0.02) : (t - 0.02))
@@ -5487,7 +5952,7 @@
       }
     }
 
-    const pinSig = stablePins.length + ':' + openPills.length + ':' + stageSigHash;
+    const pinSig = stablePins.length + ':' + openPills.length + ':' + stageSigHash + ':' + retiredUnitCount;
     if (force || pinSig !== S.tl.lastPinCount) {
       S.tl.lastPinCount = pinSig;
       S.map.getSource('tl-stops').setData({ type: 'FeatureCollection', features: stablePins });
@@ -5532,11 +5997,16 @@
       if (activeBatch) {
         const b = document.createElement('b');
         b.textContent = (activeBatch.openText || V.formatDecimalYear(displayT)) + ' ' + activeBatch.lineName + ' ';
-        const latestStop = timelineBatchLatestStop(activeBatch, t);
-        const stopHistName = latestStop && latestStop.name
-          ? V.stationNameAt(S.timeline, latestStop.name, [activeBatch.lineId], displayT) : '';
-        const detail = (activeBatch.label || (ms ? ms.title : ''))
-          + (stopHistName ? ('（当前站：' + stopHistName + '）') : '');
+        let detail;
+        if (activeBatch.retractEndTime && t < activeBatch.retractEndTime) {
+          detail = '收回原5号线高架支线（闵行开发区—东川路），即将启用23号线全线';
+        } else {
+          const latestStop = timelineBatchLatestStop(activeBatch, t);
+          const stopHistName = latestStop && latestStop.name
+            ? V.stationNameAt(S.timeline, latestStop.name, [activeBatch.lineId], displayT) : '';
+          detail = (activeBatch.label || (ms ? ms.title : ''))
+            + (stopHistName ? ('（当前站：' + stopHistName + '）') : '');
+        }
         msEl.append(b, document.createTextNode(detail));
       } else if (ms) {
         const b = document.createElement('b');
@@ -5748,6 +6218,7 @@
     }
     const rk = ev.rkey || '';
     if (rk === 'l0016:人民广场') return 'g:g0023';
+    if (rk === 'l0015:上海南站' || rk === '上海南站') return 'g:g0061';
     if (rk === '国家会展中心') return 'g:g0076';
     if (rk === '上海科技馆' || rk === 'l0033:上海科技馆') return 'g:g0082';
     if (rk === 'l0018:浦电路' || rk === '浦电路') return 'g:g0108';
@@ -5845,7 +6316,7 @@
       if (ct < activeBatch.drawEndTime) {
         // 逐站演示期：市区线按站数匀速，16/17/22/机场联络线等长距离大站距线按总里程放缓
         const drawSpan = Math.max(0.001, activeBatch.drawEndTime - activeBatch.startTime);
-        const targetDrawSec = tlBatchTargetDrawSec(activeBatch.segCount, activeBatch.totalKm);
+        const targetDrawSec = tlBatchTargetDrawSec(activeBatch.segCount, activeBatch.totalKm, activeBatch.retractEndTime ? 2.2 : 0);
         yps = (drawSpan / targetDrawSec) * speed;
       } else {
         // 线末停顿展示期：每条线播完安静停顿约 1.15 秒后再飞往下一条线
@@ -5978,6 +6449,11 @@
           if (!isStOpen && rkKey === 'g:g0023') {
             oldText = '人民广场 / 人民公园';
             newText = '人民广场';
+          } else if (!isStOpen && rkKey === 'g:g0061' && (ev.rkey === 'l0015:上海南站' || ev.rkey === '上海南站')) {
+            oldText = '上海南站';
+            extraOldKey = 'hist-l0015-xlh';
+            extraOldText = '新龙华';
+            newText = '上海南站';
           } else if (!isStOpen && rkKey === 'g:g0076') {
             oldText = '徐泾东';
             extraOldKey = 'g:g0076:l0032';

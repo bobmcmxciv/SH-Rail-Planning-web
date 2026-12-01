@@ -1783,13 +1783,14 @@
   async function init() {
     wireUI();
     buildMap();
+    const vq = '?v=20261202b';
     const [tracks, platforms, labels, tl, con, conGeom, prov, dist] = await Promise.all([
-      fetchFirstJson(['net/real_tracks.geojson', 'docs/net/real_tracks.geojson', 'data/real_tracks.geojson']),
-      fetchFirstJson(['net/real_platforms.geojson', 'docs/net/real_platforms.geojson', 'data/real_platforms.geojson']),
-      fetchFirstJson(['net/real_labels.json', 'docs/net/real_labels.json', 'data/real_labels.json']),
-      fetchFirstJson(['net/timeline.json', 'docs/net/timeline.json', 'data/timeline.json']),
-      fetchFirstJson(['net/construction_progress.json', 'docs/net/construction_progress.json', 'data/construction_progress.json']),
-      fetchFirstJson(['net/real_construction_geom.json', 'docs/net/real_construction_geom.json', 'data/real_construction_geom.json']),
+      fetchFirstJson(['net/real_tracks.geojson' + vq, 'docs/net/real_tracks.geojson', 'data/real_tracks.geojson']),
+      fetchFirstJson(['net/real_platforms.geojson' + vq, 'docs/net/real_platforms.geojson', 'data/real_platforms.geojson']),
+      fetchFirstJson(['net/real_labels.json' + vq, 'docs/net/real_labels.json', 'data/real_labels.json']),
+      fetchFirstJson(['net/timeline.json' + vq, 'docs/net/timeline.json', 'data/timeline.json']),
+      fetchFirstJson(['net/construction_progress.json' + vq, 'docs/net/construction_progress.json', 'data/construction_progress.json']),
+      fetchFirstJson(['net/real_construction_geom.json' + vq, 'docs/net/real_construction_geom.json', 'data/real_construction_geom.json']),
       fetchFirstJson(['basemap/provinces-light.json', 'docs/basemap/provinces-light.json']),
       fetchFirstJson(['basemap/districts-wgs84.json', 'docs/basemap/districts-wgs84.json']),
     ]);

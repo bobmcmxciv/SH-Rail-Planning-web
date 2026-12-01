@@ -1049,6 +1049,31 @@ def compute_index_timeline_schedule(lines_fc, index_json, timeline):
             })
             i = j + 1
 
+    # 示范区线全线合一：合并进虹桥(l0068)、主线(l0067)与省界衔接段(l0069)为单一连续批次
+    b68 = next((b for b in raw_batches if b["lineId"] == "l0068"), None)
+    b67 = next((b for b in raw_batches if b["lineId"] == "l0067" and abs(b["openTime"] - 2029.95) < 0.05), None)
+    b69 = next((b for b in raw_batches if b["lineId"] == "l0069"), None)
+    if b68 and b67:
+        merged_items = list(b68["items"]) + list(b67["items"])
+        if b69:
+            for it in b69["items"]:
+                merged_items.append(dict(it, parallel=True))
+        unified_sfq = dict(b67)
+        unified_sfq.update({
+            "key": "l0067:0-11",
+            "lineId": "l0067",
+            "mainId": "l0067",
+            "effMainId": "l0067",
+            "branchRank": 0,
+            "lineName": "示范区线",
+            "label": "全线（虹桥2号航站楼—水乡客厅—省界）",
+            "items": merged_items,
+            "totalKm": b68["totalKm"] + b67["totalKm"],
+        })
+        drop_ids = {id(x) for x in (b68, b67, b69) if x is not None}
+        raw_batches = [b for b in raw_batches if id(b) not in drop_ids]
+        raw_batches.append(unified_sfq)
+
     raw_batches.sort(key=lambda b: (
         b["openTime"],
         b["sortKey"][0],
@@ -1087,12 +1112,17 @@ def compute_index_timeline_schedule(lines_fc, index_json, timeline):
             draw_span = max(0.002, draw_end - slot_start)
             acc = 0.0
             bb = None
+            prev_st_t, prev_ed_t = slot_start, slot_start
             for it in b["items"]:
-                f0 = acc / b["totalKm"] if b["totalKm"] > 0 else 0.0
-                acc += it["km"]
-                f1 = acc / b["totalKm"] if b["totalKm"] > 0 else 1.0
-                st_t = slot_start + f0 * draw_span
-                ed_t = slot_start + f1 * draw_span
+                if it.get("parallel"):
+                    st_t, ed_t = prev_st_t, prev_ed_t
+                else:
+                    f0 = acc / b["totalKm"] if b["totalKm"] > 0 else 0.0
+                    acc += it["km"]
+                    f1 = acc / b["totalKm"] if b["totalKm"] > 0 else 1.0
+                    st_t = slot_start + f0 * draw_span
+                    ed_t = slot_start + f1 * draw_span
+                    prev_st_t, prev_ed_t = st_t, ed_t
                 sg = it["sg"]
                 seg_timing[(sg["lineId"], sg["segIndex"])] = {
                     "startTime": st_t,
@@ -1637,9 +1667,11 @@ def main():
             acc_m += ch_len
             u = max(0.0, min(1.0, mid_m / tot_m)) if tot_m > 1e-3 else 0.5
             ch_ot = st_t + u * (ed_t - st_t)
+            emit_lid = "l0067" if lid in ("l0068", "l0069") else lid
+            emit_name = "示范区线" if lid in ("l0068", "l0069") else seg["name"]
             props = {
-                "lid": lid,
-                "name": seg["name"],
+                "lid": emit_lid,
+                "name": emit_name,
                 "color": seg["color"],
                 "kind": "suburban" if seg["layer"] == "市域线" else "metro",
                 "src": "fallback",
@@ -1849,9 +1881,11 @@ def main():
             if fb_at is None:
                 base_bt = fb_bt if fb_bt is not None else (float(best_seg["meta"]["openTime"]) - 4.0)
                 fb_at = round(float(base_bt) - 1.5, 2)
+            emit_plid = "l0067" if lid in ("l0068", "l0069") else lid
+            emit_pname = "示范区线" if lid in ("l0068", "l0069") else lname
             fb_pprops = {
-                "lid": lid,
-                "name": lname,
+                "lid": emit_plid,
+                "name": emit_pname,
                 "stName": st_name,
                 "color": lcolor,
                 "ug": 0,
@@ -1863,8 +1897,6 @@ def main():
             }
             if fb_bt is not None:
                 fb_pprops["bt"] = round(float(fb_bt), 2)
-            if lid in ("l0068", "l0069"):
-                fb_pprops["mainLid"] = "l0067"
             platform_features.append({
                 "type": "Feature",
                 "geometry": {"type": "Polygon", "coordinates": [ring]},

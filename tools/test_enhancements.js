@@ -325,12 +325,17 @@ const missingAtCount = nonRailTracks.filter((f) => f.properties.at === undefined
 assert(missingAtCount === 0, `A120: all non-rail tracks must have approveTime (at), missing ${missingAtCount}`);
 const tmJsSrc = fs.readFileSync(path.join(ROOT, 'docs/src/trackmap.js'), 'utf8');
 assert(tmJsSrc.includes("'rt-approved'") && tmJsSrc.includes("'rt-building'") && tmJsSrc.includes("'rt-fb-ug'") && tmJsSrc.includes("'rt-fb-surf'"), 'A120: trackmap.js must implement 3-stage evolution layers');
-// A121: 示范区线 reveal order must be 虹桥→芳虹风井 (l0068) BEFORE 芳虹风井→前湾公园→水乡客厅 (l0067) BEFORE 省界 (l0069)
+// A121 & A137: 示范区线 merged into ONE single continuous batch (虹桥→水乡客厅→省界), no l0068/l0069 split
 const sfq68 = realLabels.timelineBatches.find((b) => b.key.startsWith('l0068:'));
 const sfq67 = realLabels.timelineBatches.find((b) => b.key.startsWith('l0067:'));
 const sfq69 = realLabels.timelineBatches.find((b) => b.key.startsWith('l0069:'));
-assert(sfq68 && sfq67 && sfq69 && sfq68.slotStart < sfq67.slotStart && sfq67.slotStart < sfq69.slotStart,
-  `A121: 示范区线 must unfold l0068 (${sfq68 && sfq68.slotStart}) -> l0067 (${sfq67 && sfq67.slotStart}) -> l0069 (${sfq69 && sfq69.slotStart})`);
+assert(!sfq68 && !sfq69 && sfq67 && sfq67.lineName === '示范区线' && sfq67.label.includes('虹桥2号航站楼—水乡客厅—省界'),
+  `A137: 示范区线 must be ONE unified batch l0067 (no separate l0068/l0069), got l0068=${!!sfq68} l0067=${sfq67 && sfq67.label} l0069=${!!sfq69}`);
+const sfqTracks = realTracks.features.filter((f) => f.properties.lid === 'l0067');
+const sfqEast = sfqTracks.filter((f) => f.geometry.coordinates[0][0] > 121.30);
+const sfqWest = sfqTracks.filter((f) => f.geometry.coordinates[0][0] < 120.92);
+assert(sfqEast.length > 0 && sfqWest.length > 0 && Math.min(...sfqEast.map((f) => f.properties.ot)) < Math.min(...sfqWest.map((f) => f.properties.ot)),
+  'A121/A137: unified 示范区线 tracks must unfold progressively from 虹桥 (east) to 水乡客厅/省界 (west)');
 // A122: all 3 水乡客厅 stations in construction_progress.json must share ONE exact hub coordinate
 const sxkCoords = [];
 for (const ln of conData.lines || []) {
@@ -495,6 +500,47 @@ assert(viewerSrc.includes("setBasemap('osm-vec')") && !viewerSrc.includes("setBa
 const pmSrc = fs.readFileSync(path.join(ROOT, 'docs/src/pmtiles_basemap.js'), 'utf8');
 assert(pmSrc.includes('tianditu.gov.cn') && pmSrc.includes('TILEMATRIXSET='),
   'A133: pmtiles_basemap.js must support optional WGS-84/CGCS2000 Tianditu Web Mercator WMTS');
+
+// A135: Pre-launch assets (favicon, apple-touch-icon, og-cover, 404.html, site_meta.json, OG meta tags)
+for (const rel of ['docs/404.html', 'docs/assets/favicon.ico', 'docs/assets/apple-touch-icon.png', 'docs/assets/og-cover.png', 'docs/net/site_meta.json']) {
+  assert(fs.existsSync(path.join(ROOT, rel)) && fs.statSync(path.join(ROOT, rel)).size > 10, `A135: ${rel} must exist and be non-empty`);
+}
+for (const page of ['docs/index.html', 'docs/construction.html', 'docs/trackmap.html']) {
+  const pTxt = fs.readFileSync(path.join(ROOT, page), 'utf8');
+  assert(pTxt.includes('assets/favicon.ico') && pTxt.includes('og:image') && pTxt.includes('og-cover.png'),
+    `A135: ${page} must include favicon & OG share cover meta tags`);
+}
+
+// A136: Line 5 real elevated Dongchuan Rd + curved branch + distinct Line 5 vs Line 23 station positions
+const stL5Dc = stopsFC.features.find((f) => f.properties.sid === 'l0019-s08');
+const stL23Dc = stopsFC.features.find((f) => f.properties.sid === 'l0038-s18');
+assert(stL5Dc && stL23Dc && stL5Dc.geometry.coordinates[1] > 31.019 && stL23Dc.geometry.coordinates[1] < 31.017,
+  'A136: Line 5 东川路 (north elevated) and Line 23 东川路 (underground) must have distinct coordinates');
+const g113 = (parsedIdx.stationGroups || []).find((g) => g.id === 'g0113');
+assert(g113 && g113.type === 'out-of-station', 'A136: g0113 (东川路) must be out-of-station transfer between Line 5 & Line 23');
+const histL5Branch = timeline.historicalAlignments && timeline.historicalAlignments['l0019-branch'];
+assert(histL5Branch && histL5Branch.coords.length >= 20 && histL5Branch.stops.length === 4,
+  'A136: timeline.json must include historicalAlignments["l0019-branch"] with curved viaduct & 4 elevated stops');
+for (let k = 0; k < 4; k++) {
+  const l5St = histL5Branch.stops[k];
+  const l23St = stopsFC.features.find((f) => f.properties.sid === `l0038-s${19 + k}`);
+  const sepM = Math.hypot((l5St.coord[0] - l23St.geometry.coordinates[0]) * 95100, (l5St.coord[1] - l23St.geometry.coordinates[1]) * 111320);
+  assert(sepM > 100, `A136: Line 5 vs Line 23 ${l5St.name} must be clearly separated (>100m), got ${sepM.toFixed(1)}m`);
+}
+
+// A137: 示范区线 unified into one single 52.4km stage in computeLineMetrics
+const mSfqUnified = V.computeLineMetrics('l0067', linesMap, stops, lineGroups, timeline);
+const sfq2029Stages = (mSfqUnified.stages || []).filter((s) => s.open === '预计2029-12');
+assert(sfq2029Stages.length === 1 && Math.abs(sfq2029Stages[0].km - 52.4) < 0.2,
+  `A137: 示范区线 must have ONE unified 52.4km stage for 预计2029-12, got ${JSON.stringify(sfq2029Stages)}`);
+
+// A138: Line 1 historical east-side ground 新龙华 alignment (1993 -> 2004-10-30 2.2km westward underground shift)
+const histXlh = timeline.historicalAlignments && timeline.historicalAlignments['l0015-xinlonghua'];
+assert(histXlh && histXlh.openTime === 1993.41 && histXlh.retireTime === 2004.83 && histXlh.stops.length === 1 && histXlh.stops[0].name === '新龙华',
+  'A138: timeline.json must include historicalAlignments["l0015-xinlonghua"] retiring at 2004.83');
+assert.strictEqual(V.stationNameAt(timeline, '上海南站', ['l0015'], 1995.0), '新龙华', 'A138: Line 1 Shanghai South was 新龙华 in 1995');
+assert.strictEqual(V.stationNameAt(timeline, '上海南站', ['l0017'], 2001.5), '上海南站', 'A138: Line 3 Shanghai South was 上海南站 in 2001 (not 新龙华)');
+assert.strictEqual(V.stationNameAt(timeline, '上海南站', ['l0015', 'l0017'], 2005.0), '上海南站', 'A138: Line 1/3 Shanghai South unified after 2004-10-30');
 
 console.log('ALL ENHANCEMENT TESTS PASSED!');
 console.log(JSON.stringify({

@@ -435,6 +435,39 @@
     }
   })();
 
+  function mountIcpFooter() {
+    if (typeof document === 'undefined') return;
+    fetch('net/site_meta.json', { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((meta) => {
+        const num = (meta && typeof meta.icpNumber === 'string') ? meta.icpNumber.trim() : '';
+        if (!num) return;
+        const url = (meta && typeof meta.icpUrl === 'string' && meta.icpUrl.trim()) || 'https://beian.miit.gov.cn/';
+        let el = document.getElementById('icpFooter');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'icpFooter';
+          el.style.cssText = 'position:fixed;right:12px;bottom:8px;z-index:25;font-size:11px;line-height:1.2;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,0.82);backdrop-filter:blur(8px);border:1px solid rgba(15,23,42,0.08);pointer-events:auto;';
+          document.body.appendChild(el);
+        }
+        el.hidden = false;
+        el.textContent = '';
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = num;
+        a.style.cssText = 'color:#64748b;text-decoration:none;';
+        el.appendChild(a);
+      })
+      .catch(() => {});
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountIcpFooter);
+    else mountIcpFooter();
+  }
+
   G.SHMETRO_BASEMAP = {
     LOCAL_CJK_FONT,
     registerProtocol,

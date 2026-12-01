@@ -12,7 +12,14 @@
   <meta name="theme-color" content="#ffffff">
   <!-- 新 UI（2026-11-26 实装，源＝零散/新UI-demo/ 定稿 demo；同日二轮全面去蓝改黑白灰；
        真素材：favicon/初始页/右上 logo＝assets/logo.svg） -->
-  <link rel="icon" href="assets/logo.svg">
+  <link rel="icon" href="assets/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="上海市城市轨道交通远期线网规划示意图">
+  <meta property="og:description" content="上海轨道交通 1990—2038 全周期线网演进、线路走向、设站换乘与在建进度交互地图（既有 956.0 km / 远景 69 线）。">
+  <meta property="og:image" content="assets/og-cover.png">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="assets/vendor/maplibre-gl.css">
   <style>
     /* ============ 新 UI（2026-11-26 定稿实装；同日二轮按用户 12+1 条反馈改版） ============
@@ -1462,8 +1469,8 @@
        正式发布：python -X utf8 tools/publish.py 生成 docs/ 快照（含 net/，GitHub Pages 项目页相对路径不破）。 -->
   <script src="assets/vendor/maplibre-gl.js"></script>
   <script src="assets/vendor/pmtiles.js"></script>
-  <script src="src/pmtiles_basemap.js?v=20261202a"></script>
-  <script src="src/viewer_core.js?v=20261202a"></script>
-  <script src="src/viewer.js?v=20261202a"></script>
+  <script src="src/pmtiles_basemap.js?v=20261202b"></script>
+  <script src="src/viewer_core.js?v=20261202b"></script>
+  <script src="src/viewer.js?v=20261202b"></script>
 </body>
 </html>

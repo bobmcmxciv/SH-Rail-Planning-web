@@ -19,15 +19,18 @@
 
 import argparse
 import base64
+import datetime
 import email.utils
 import gzip
 import hashlib
 import hmac
+import json
 import os
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,6 +57,7 @@ CONTENT_TYPES = {
     ".woff2": "font/woff2",
     ".svg": "image/svg+xml; charset=utf-8",
     ".png": "image/png",
+    ".ico": "image/x-icon",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".md": "text/markdown; charset=utf-8",
@@ -63,11 +67,46 @@ CONTENT_TYPES = {
 
 def cache_control_for(rel: str) -> str:
     ext = Path(rel).suffix.lower()
-    if ext == ".html" or rel == "net/site_config.json":
+    if ext == ".html" or rel in ("net/site_config.json", "net/site_meta.json"):
         return "public, max-age=60, must-revalidate"
-    if ext in {".pmtiles", ".woff2", ".pbf", ".png", ".jpg", ".jpeg", ".svg"}:
+    if ext in {".pmtiles", ".woff2", ".pbf", ".png", ".ico", ".jpg", ".jpeg", ".svg"}:
         return "public, max-age=31536000, immutable"
     return "public, max-age=2592000"
+
+
+def _pop_percent_encode(s: str) -> str:
+    return urllib.parse.quote(str(s), safe="-_.~")
+
+
+def refresh_cdn_urls(urls, ak_id: str, ak_secret: str):
+    """Call Alibaba Cloud CDN RefreshObjectCaches via POP API v1 (stdlib only)."""
+    if not urls:
+        return None
+    params = {
+        "Format": "JSON",
+        "Version": "2018-05-10",
+        "AccessKeyId": ak_id,
+        "SignatureMethod": "HMAC-SHA1",
+        "Timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "SignatureVersion": "1.0",
+        "SignatureNonce": str(uuid.uuid4()),
+        "Action": "RefreshObjectCaches",
+        "ObjectType": "File",
+        "ObjectPath": "\n".join(urls),
+    }
+    canon = "&".join(f"{_pop_percent_encode(k)}={_pop_percent_encode(v)}" for k, v in sorted(params.items()))
+    sts = f"POST&%2F&{_pop_percent_encode(canon)}"
+    sig = base64.b64encode(hmac.new((ak_secret + "&").encode("utf-8"), sts.encode("utf-8"), hashlib.sha1).digest()).decode("ascii")
+    params["Signature"] = sig
+    data = urllib.parse.urlencode(params).encode("utf-8")
+    req = urllib.request.Request(
+        "https://cdn.aliyuncs.com/",
+        data=data,
+        method="POST",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def oss_sign(method: str, content_md5: str, content_type: str, date_str: str,
@@ -134,6 +173,8 @@ def main():
     ap.add_argument("--ak-secret-file", default="")
     ap.add_argument("--include-site-config", action="store_true",
                     help="Also upload docs/net/site_config.json if present")
+    ap.add_argument("--refresh-cdn-domain", default="",
+                    help="Optional CDN domain (e.g. www.incimathcal.cn) to refresh HTML/updated URLs after upload")
     ap.add_argument("--force", action="store_true", help="Upload even if remote ETag matches")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -166,6 +207,7 @@ def main():
     total_raw = 0
     total_wire = 0
 
+    uploaded_keys = []
     for rel, p in files:
         raw = p.read_bytes()
         total_raw += len(raw)
@@ -194,12 +236,27 @@ def main():
 
         status, etag = put_object(args.bucket, args.endpoint, key, body, ctype, cc, cenc, ak_id, ak_secret)
         uploaded += 1
+        uploaded_keys.append(key)
         print(f"[{status}] {key:48s} {len(raw)/1024:8.1f}KB -> {len(body)/1024:8.1f}KB  enc={cenc or 'identity':8s}  etag={etag[:8]}")
 
     print(
         f"OSS sync complete: bucket={args.bucket} ({args.endpoint}), files={len(files)}, "
         f"uploaded={uploaded}, unchanged={skipped}, raw={total_raw/1024/1024:.2f}MB, wire={total_wire/1024/1024:.2f}MB"
     )
+    if args.refresh_cdn_domain:
+        dom = args.refresh_cdn_domain.strip().rstrip("/")
+        if not dom.startswith("http"):
+            dom = "https://" + dom
+        refresh_set = {f"{dom}/", f"{dom}/index.html", f"{dom}/construction.html", f"{dom}/trackmap.html"}
+        for k in uploaded_keys:
+            if not k.endswith(".pmtiles"):
+                refresh_set.add(f"{dom}/{k}")
+        urls = sorted(refresh_set)
+        if args.dry_run:
+            print(f"[DRY] CDN RefreshObjectCaches ({len(urls)} URLs): {urls[:5]}")
+        else:
+            res = refresh_cdn_urls(urls, ak_id, ak_secret)
+            print(f"CDN RefreshObjectCaches submitted ({len(urls)} URLs): TaskId={res.get('RefreshTaskId')}")
 
 
 if __name__ == "__main__":
