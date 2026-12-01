@@ -1333,8 +1333,29 @@
   function ensureTiandituBasemap(promptIfMissing) {
     if (!S.map || !G.SHMETRO_BASEMAP) return false;
     if (TDT_STATE.ready) return true;
-    const tk = G.SHMETRO_BASEMAP.getTiandituKey(promptIfMissing);
-    if (!tk) return false;
+    const tk = G.SHMETRO_BASEMAP.getTiandituKey(false);
+    if (!tk) {
+      if (TDT_STATE.loading) return true;
+      TDT_STATE.loading = true;
+      const targetMode = S.basemap;
+      G.SHMETRO_BASEMAP.resolveTiandituKey(promptIfMissing).then((resolved) => {
+        TDT_STATE.loading = false;
+        if (!resolved) {
+          if (S.basemap === targetMode) setBasemap('osm-vec');
+          return;
+        }
+        const before = S.map.getLayer('basemap-veil') ? 'basemap-veil'
+          : (S.map.getLayer('provinces') ? 'provinces' : undefined);
+        const res = G.SHMETRO_BASEMAP.ensureTiandituLayers(S.map, before, 'bm-tdt', resolved);
+        if (res) {
+          TDT_STATE.vec = res.vec;
+          TDT_STATE.img = res.img;
+          TDT_STATE.ready = true;
+          if (S.basemap === targetMode) applyBasemapToMap();
+        }
+      });
+      return true;
+    }
     const before = S.map.getLayer('basemap-veil') ? 'basemap-veil'
       : (S.map.getLayer('provinces') ? 'provinces' : undefined);
     const res = G.SHMETRO_BASEMAP.ensureTiandituLayers(S.map, before, 'bm-tdt', tk);

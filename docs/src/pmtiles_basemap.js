@@ -98,6 +98,13 @@
     return '';
   }
 
+  async function resolveTiandituKey(promptIfMissing) {
+    let tk = getTiandituKey(false);
+    if (tk) return tk;
+    await loadSiteConfig();
+    return getTiandituKey(promptIfMissing);
+  }
+
   function setTiandituKey(key) {
     cachedTdtKey = (key || '').trim();
     try {
@@ -435,6 +442,7 @@
     pmtilesUrl,
     loadSiteConfig,
     getTiandituKey,
+    resolveTiandituKey,
     setTiandituKey,
     ensureTiandituLayers,
     ensurePmtilesLayers,

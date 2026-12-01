@@ -683,13 +683,25 @@
       PM_CON.ready = true;
     }
     if ((bm.kind === 'tdt-vec' || bm.kind === 'tdt-img') && !TDT_CON.ready && B) {
-      const tk = B.getTiandituKey(true);
+      const tk = B.getTiandituKey(false);
       if (tk) {
         const res = B.ensureTiandituLayers(map, 'bm-veil', 'bm-con-tdt', tk);
         if (res) { TDT_CON.vec = res.vec; TDT_CON.img = res.img; TDT_CON.ready = true; }
-      } else {
-        S.basemapIdx = 0;
-        bm = BASEMAPS[0];
+      } else if (!TDT_CON.loading) {
+        TDT_CON.loading = true;
+        const idxSnap = S.basemapIdx;
+        B.resolveTiandituKey(true).then((resolved) => {
+          TDT_CON.loading = false;
+          if (!resolved) {
+            if (S.basemapIdx === idxSnap) { S.basemapIdx = 0; applyBasemap(); }
+            return;
+          }
+          const res = B.ensureTiandituLayers(map, 'bm-veil', 'bm-con-tdt', resolved);
+          if (res) {
+            TDT_CON.vec = res.vec; TDT_CON.img = res.img; TDT_CON.ready = true;
+            if (S.basemapIdx === idxSnap) applyBasemap();
+          }
+        });
       }
     }
     const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };

@@ -203,8 +203,28 @@
   function ensureTianditu(promptIfMissing) {
     if (!S.map || !window.SHMETRO_BASEMAP) return false;
     if (S.tdt.ready) return true;
-    const tk = window.SHMETRO_BASEMAP.getTiandituKey(promptIfMissing);
-    if (!tk) return false;
+    const tk = window.SHMETRO_BASEMAP.getTiandituKey(false);
+    if (!tk) {
+      if (S.tdt.loading) return true;
+      S.tdt.loading = true;
+      const targetBm = S.basemap;
+      window.SHMETRO_BASEMAP.resolveTiandituKey(promptIfMissing).then((resolved) => {
+        S.tdt.loading = false;
+        if (!resolved) {
+          if (S.basemap === targetBm) setBasemap('white');
+          return;
+        }
+        const before = S.map.getLayer('bm-veil') ? 'bm-veil' : undefined;
+        const res = window.SHMETRO_BASEMAP.ensureTiandituLayers(S.map, before, 'bm-tm-tdt', resolved);
+        if (res) {
+          S.tdt.vec = res.vec;
+          S.tdt.img = res.img;
+          S.tdt.ready = true;
+          if (S.basemap === targetBm) syncBasemapVisibility();
+        }
+      });
+      return true;
+    }
     const before = S.map.getLayer('bm-veil') ? 'bm-veil' : undefined;
     const res = window.SHMETRO_BASEMAP.ensureTiandituLayers(S.map, before, 'bm-tm-tdt', tk);
     if (!res) return false;
