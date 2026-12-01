@@ -109,12 +109,14 @@
   }
 
   const BASEMAPS = [
-    { id: 'blank', label: '白板区界', tiles: null, veil: 0 },
-    { id: 'gaode-plain', label: '高德无字', tiles: ['https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&ltype=1&x={x}&y={y}&z={z}'], veil: 0.56 },
-    { id: 'gaode', label: '高德标准', tiles: ['https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'], veil: 0.52 },
-    { id: 'gaode-sat', label: '高德卫星', tiles: ['https://webst01.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}'], veil: 0.30 },
-    { id: 'osm', label: 'OSM底图', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], veil: 0.55 },
+    { id: 'blank', label: '白板区界', kind: 'blank', veil: 0 },
+    { id: 'osm-vec', label: '自制矢量', kind: 'pmtiles', labels: true, veil: 0.16 },
+    { id: 'osm-plain', label: '自制无字', kind: 'pmtiles', labels: false, veil: 0.14 },
+    { id: 'tdt-vec', label: '天地图矢量', kind: 'tdt-vec', veil: 0.45 },
+    { id: 'tdt-img', label: '天地图卫星', kind: 'tdt-img', veil: 0.28 },
   ];
+  const PM_CON = { ready: false, baseIds: [], labelIds: [] };
+  const TDT_CON = { ready: false, vec: [], img: [] };
 
   // ---- 数据加载（支持 docs/net 与 build/net / data 回退） ----
   async function fetchFirst(urls) {
@@ -142,6 +144,7 @@
       container: 'map',
       style: {
         version: 8,
+        glyphs: (window.SHMETRO_BASEMAP ? window.SHMETRO_BASEMAP.glyphsUrl() : 'assets/fonts/glyphs/{fontstack}/{range}.pbf'),
         sources: {},
         layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#f4f6f9' } }],
       },
@@ -150,6 +153,7 @@
       minZoom: 7.4,
       maxZoom: 16.5,
       fadeDuration: 0,
+      localIdeographFontFamily: (window.SHMETRO_BASEMAP ? window.SHMETRO_BASEMAP.LOCAL_CJK_FONT : "'PingFang SC', 'Microsoft YaHei', sans-serif"),
       attributionControl: false,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
@@ -670,17 +674,29 @@
   function applyBasemap() {
     if (!S.mapReady) return;
     const map = S.map;
-    const bm = BASEMAPS[S.basemapIdx];
-    if (bm.tiles && !map.getSource('bm-' + bm.id)) {
-      map.addSource('bm-' + bm.id, { type: 'raster', tiles: bm.tiles, tileSize: 256, maxzoom: 18 });
-      map.addLayer({ id: 'bm-layer-' + bm.id, type: 'raster', source: 'bm-' + bm.id, layout: { visibility: 'visible' } }, 'bm-veil');
+    let bm = BASEMAPS[S.basemapIdx] || BASEMAPS[0];
+    const B = window.SHMETRO_BASEMAP;
+    if (bm.kind === 'pmtiles' && !PM_CON.ready && B) {
+      const res = B.ensurePmtilesLayers(map, 'bm-veil', 'pm-con');
+      PM_CON.baseIds = res.baseIds;
+      PM_CON.labelIds = res.labelIds;
+      PM_CON.ready = true;
     }
-    for (const item of BASEMAPS) {
-      if (!item.tiles) continue;
-      if (map.getLayer('bm-layer-' + item.id)) {
-        map.setLayoutProperty('bm-layer-' + item.id, 'visibility', item.id === bm.id ? 'visible' : 'none');
+    if ((bm.kind === 'tdt-vec' || bm.kind === 'tdt-img') && !TDT_CON.ready && B) {
+      const tk = B.getTiandituKey(true);
+      if (tk) {
+        const res = B.ensureTiandituLayers(map, 'bm-veil', 'bm-con-tdt', tk);
+        if (res) { TDT_CON.vec = res.vec; TDT_CON.img = res.img; TDT_CON.ready = true; }
+      } else {
+        S.basemapIdx = 0;
+        bm = BASEMAPS[0];
       }
     }
+    const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
+    for (const id of PM_CON.baseIds) vis(id, bm.kind === 'pmtiles');
+    for (const id of PM_CON.labelIds) vis(id, bm.kind === 'pmtiles' && !!bm.labels);
+    for (const id of TDT_CON.vec) vis(id, bm.kind === 'tdt-vec');
+    for (const id of TDT_CON.img) vis(id, bm.kind === 'tdt-img');
     map.setPaintProperty('bm-veil', 'background-opacity', bm.veil);
     if (map.getLayer('districts-fill')) {
       map.setPaintProperty('districts-fill', 'fill-opacity', bm.id === 'blank' ? 0.55 : 0.0);

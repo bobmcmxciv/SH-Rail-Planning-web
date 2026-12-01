@@ -38,3 +38,8 @@ Thumbs.db
 desktop.ini
 *.tmp
 ~$*
+
+# 私有运行时密钥配置（如天地图 API Key / OSS 凭证，绝不入库）
+site_config.json
+.oss_env
+

@@ -1314,18 +1314,17 @@
             <div class="cycle-cap">站名</div>
           </div>
           <div class="cycle-cell cell-basemap">
-            <button id="btnCycleBasemap" type="button">高德</button>
+            <button id="btnCycleBasemap" type="button">自制矢量</button>
             <div class="cycle-cap">底图</div>
-            <!-- 底图清单（高德→无字高德→高德卫星→纯净矢量→纯净无字→用地→卫星→OpenStreetMap 共 8 态） -->
+            <!-- 底图清单（自制矢量→自制无字→天地图矢量→天地图卫星→用地→卫星→白板，全 WGS-84 / CGCS2000 原生对齐，零高德依赖） -->
             <div id="basemapMenu" class="glass">
-              <button type="button" data-basemap="gaode"><span class="bm-swatch" style="background:#EDE4CE"></span>高德</button>
-              <button type="button" data-basemap="gaode-plain"><span class="bm-swatch" style="background:#F7F4EC"></span>高德无字</button>
-              <button type="button" data-basemap="gaode-sat"><span class="bm-swatch" style="background:#364935"></span>高德卫星</button>
-              <button type="button" data-basemap="ofm-labeled"><span class="bm-swatch" style="background:#EEF2EA"></span>纯净矢量</button>
-              <button type="button" data-basemap="ofm-plain"><span class="bm-swatch" style="background:#F4F6F2"></span>纯净无字</button>
-              <button type="button" data-basemap="planblock"><span class="bm-swatch" style="background:#C5CDA6"></span>用地</button>
-              <button type="button" data-basemap="shanghai_W"><span class="bm-swatch" style="background:#46543F"></span>卫星</button>
-              <button type="button" data-basemap="osm"><span class="bm-swatch" style="background:#E8E8E6"></span>OpenStreetMap</button>
+              <button type="button" data-basemap="osm-vec"><span class="bm-swatch" style="background:#EEF2EA"></span>自制矢量</button>
+              <button type="button" data-basemap="osm-plain"><span class="bm-swatch" style="background:#F4F6F2"></span>自制无字</button>
+              <button type="button" data-basemap="tdt-vec"><span class="bm-swatch" style="background:#E6F0FA"></span>天地图矢量</button>
+              <button type="button" data-basemap="tdt-img"><span class="bm-swatch" style="background:#2F4538"></span>天地图卫星</button>
+              <button type="button" data-basemap="planblock"><span class="bm-swatch" style="background:#C5CDA6"></span>规划用地</button>
+              <button type="button" data-basemap="shanghai_W"><span class="bm-swatch" style="background:#46543F"></span>正射卫星</button>
+              <button type="button" data-basemap="off"><span class="bm-swatch" style="background:#FFFFFF"></span>纯净白板</button>
             </div>
           </div>
           <div class="cycle-cell">
@@ -1462,7 +1461,9 @@
        ② python -X utf8 tools/serve.py  →  http://localhost:8000/index.html
        正式发布：python -X utf8 tools/publish.py 生成 docs/ 快照（含 net/，GitHub Pages 项目页相对路径不破）。 -->
   <script src="assets/vendor/maplibre-gl.js"></script>
-  <script src="src/viewer_core.js?v=20261201b"></script>
-  <script src="src/viewer.js?v=20261201b"></script>
+  <script src="assets/vendor/pmtiles.js"></script>
+  <script src="src/pmtiles_basemap.js?v=20261202a"></script>
+  <script src="src/viewer_core.js?v=20261202a"></script>
+  <script src="src/viewer.js?v=20261202a"></script>
 </body>
 </html>

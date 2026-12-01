@@ -461,12 +461,10 @@
           <button type="button" class="foot-btn" id="btnBasemap" style="width:100%">底图：白板</button>
           <div id="basemapMenu">
             <button type="button" data-bm="white" class="active"><span class="bm-sw" style="background:#f8fafc"></span>纯净白板</button>
-            <button type="button" data-bm="gaode"><span class="bm-sw" style="background:#EDE4CE"></span>高德</button>
-            <button type="button" data-bm="gaode-plain"><span class="bm-sw" style="background:#F7F4EC"></span>高德无字</button>
-            <button type="button" data-bm="gaode-sat"><span class="bm-sw" style="background:#364935"></span>高德卫星</button>
-            <button type="button" data-bm="ofm-labeled"><span class="bm-sw" style="background:#EEF2EA"></span>纯净矢量</button>
-            <button type="button" data-bm="ofm-plain"><span class="bm-sw" style="background:#F4F6F2"></span>纯净无字</button>
-            <button type="button" data-bm="osm"><span class="bm-sw" style="background:#E8E8E6"></span>OpenStreetMap</button>
+            <button type="button" data-bm="osm-vec"><span class="bm-sw" style="background:#EEF2EA"></span>自制矢量</button>
+            <button type="button" data-bm="osm-plain"><span class="bm-sw" style="background:#F4F6F2"></span>自制无字</button>
+            <button type="button" data-bm="tdt-vec"><span class="bm-sw" style="background:#E6F0FA"></span>天地图矢量</button>
+            <button type="button" data-bm="tdt-img"><span class="bm-sw" style="background:#2F4538"></span>天地图卫星</button>
           </div>
         </div>
         <button type="button" class="foot-btn" id="btnReset">全网视野</button>
@@ -586,8 +584,10 @@
   </section>
 
   <script src="assets/vendor/maplibre-gl.js"></script>
-  <script src="src/viewer_core.js?v=20261201b"></script>
-  <script src="src/construction_core.js?v=20261201b"></script>
-  <script src="src/trackmap.js?v=20261201b"></script>
+  <script src="assets/vendor/pmtiles.js"></script>
+  <script src="src/pmtiles_basemap.js?v=20261202a"></script>
+  <script src="src/viewer_core.js?v=20261202a"></script>
+  <script src="src/construction_core.js?v=20261202a"></script>
+  <script src="src/trackmap.js?v=20261202a"></script>
 </body>
 </html>

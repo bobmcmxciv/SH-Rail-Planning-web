@@ -931,8 +931,8 @@
       // 保证默认（无底图）路径零外部资源零网络请求。
       style: {
         version: 8,
-        // 仅在切换「纯净矢量」无地铁中文底图时才按需加载 OpenFreeMap 免费字体瓦片；默认高德路径零请求
-        glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+        // 本地静态英数字体瓦片 + localIdeographFontFamily 渲染汉字，彻底零外部字体依赖
+        glyphs: (G.SHMETRO_BASEMAP ? G.SHMETRO_BASEMAP.glyphsUrl() : 'assets/fonts/glyphs/{fontstack}/{range}.pbf'),
         sources: {
           lines: { type: 'geojson', data: renderLinesFC() },
           stops: { type: 'geojson', data: renderStopsFC() },
@@ -1004,6 +1004,7 @@
       center: [121.48, 31.22], zoom: 9.5,
       maxTileCacheSize: 256,
       fadeDuration: 0,
+      localIdeographFontFamily: (G.SHMETRO_BASEMAP ? G.SHMETRO_BASEMAP.LOCAL_CJK_FONT : "'PingFang SC', 'Microsoft YaHei', sans-serif"),
       attributionControl: false,
     });
     S.map = map;
@@ -1168,25 +1169,25 @@
   // CORS 反射任意 Origin、无 token 无 Referer 校验；坐标偏移实测亚像素级＝WGS84 恒等直用
   //（planblock z12 陆家嘴与 OSM 程序化配准、黄浦江中带中位差 -0.5px）。内部端点直连的
   // 性质与高德 appmaptile 同类（无 SLA）；shanghai_W 无 key 无配额、1–2 米级分辨率。
-  const BASEMAP_LABEL_ZH = { off: '无', osm: 'OSM', gaode: '高德', 'gaode-plain': '高德无字',
-    'gaode-sat': '高德卫星', 'ofm-labeled': '纯净矢量', 'ofm-plain': '纯净无字',
-    carto: 'CARTO无字', planblock: '用地', shanghai_W: '卫星' };
-  const BASEMAP_ATTR_ZH = {
-    osm: '底图 © OpenStreetMap 贡献者',
-    gaode: '底图 © 高德',
-    'gaode-plain': '底图 © 高德',   // 无字与有字同属高德服务，同一署名
-    'gaode-sat': '卫星影像 © 高德',   // 高德卫星影像（无 key 公共瓦片，GCJ02 与高德矢量同源）
-    'ofm-labeled': '无地铁矢量底图 © OpenFreeMap © OpenMapTiles © OSM',
-    'ofm-plain': '无地铁矢量底图 © OpenFreeMap © OpenMapTiles © OSM',
-    carto: '底图 © OpenStreetMap contributors © CARTO',   // CARTO 条款硬性署名（文字即可）
-    planblock: '用地数据 © 上海市规划和自然资源局',   // 惯例署名（性质同省界：无硬性条款，礼貌标注）
-    shanghai_W: '影像 © 上海市测绘院，低层影像 © Esri',   // shanghai_W＝上海测绘院正射影像；
-    // 低层垫底（z<12）＝Esri World Imagery，其条款要求署名（同 CARTO 口径）——2026-11-27
-    // 双层结构追加，署名行全 zoom 恒定不随层切换
+  const BASEMAP_LABEL_ZH = {
+    off: '白板',
+    'osm-vec': '自制矢量',
+    'osm-plain': '自制无字',
+    'tdt-vec': '天地图矢量',
+    'tdt-img': '天地图卫星',
+    planblock: '用地',
+    shanghai_W: '卫星',
   };
-  function isGaodeBasemap(mode) {
-    return mode === 'gaode' || mode === 'gaode-plain' || mode === 'gaode-sat';
-  }
+  const BASEMAP_ATTR_ZH = {
+    off: '',
+    'osm-vec': '自制矢量底图 © OpenStreetMap 贡献者',
+    'osm-plain': '自制矢量底图 © OpenStreetMap 贡献者',
+    'tdt-vec': '底图 © 国家地理信息公共服务平台（天地图）',
+    'tdt-img': '影像 © 国家地理信息公共服务平台（天地图）',
+    planblock: '用地数据 © 上海市规划和自然资源局',
+    shanghai_W: '影像 © 上海市测绘院，低层影像 © Esri',
+  };
+  function isGaodeBasemap() { return false; }
   // 底图白色遮罩不透明度——按「底图明暗类」归档取值（2026-11-27 扩容重构，研究报告
   // 零散/底图研究-天地图卫星与用地图-261127.md 3.3 节建议；旧的两张平铺查表
   // VEIL_OPACITY/VEIL_OPACITY_FOCUS 已删）：
@@ -1210,16 +1211,16 @@
   // 定义、深图态不取）——深图类高亮时白罩不动（底图遮罩恒常态档），对比改用其他线路
   // 不透明度（dim 通路扩展，见 recomputeDimmed 注）。
   const VEIL_BANDS = {
-    light: { normal: 0.6, focus: 0.4 },
+    pm: { normal: 0.14, focus: 0.10 },
+    light: { normal: 0.55, focus: 0.35 },
     pale: { normal: 0.35, focus: 0.30 },
     dark: { normal: 0.32, focus: 0.27 },
     darkSat: { normal: 0.32, focus: 0.22 },
   };
   const BASEMAP_VEIL_BAND = {
-    gaode: 'light', 'gaode-plain': 'light', osm: 'light',
-    'ofm-labeled': 'pale', 'ofm-plain': 'pale',
-    carto: 'pale',
-    planblock: 'dark', shanghai_W: 'darkSat', 'gaode-sat': 'darkSat',
+    'osm-vec': 'pm', 'osm-plain': 'pm',
+    'tdt-vec': 'light',
+    planblock: 'dark', shanghai_W: 'darkSat', 'tdt-img': 'darkSat',
   };
   // 深图类底图判定（dark/darkSat）：高亮策略按此分流——深图＝降透明度法、浅色＝白罩法
   //（2026-11-27 用户裁定；off／未知态兜底 light 档＝白罩法，纯防御）。改动点集中引用此
@@ -1277,63 +1278,20 @@
   // 全世界矩形（Mercator ±85.0511，任何平移不出界），插在瓦片之上、线路之下，只洗底图
   // 不碰线网站名；不透明度＝按底图明暗类归档查表（见 VEIL_BANDS 注：浅色矢量 60/40、
   // carto 35/30、用地 32/27、卫星 32/22；2026-11-23 分档、2026-11-27 归档重构）。
+  const PM_STATE = { ready: false, baseIds: [], labelIds: [] };
+  const TDT_STATE = { ready: false, vec: [], img: [] };
+
   function ensureBasemapLayers() {
     const map = S.map;
-    if (!map || map.getSource('basemap-osm')) return;
-    map.addSource('basemap-osm', {
-      type: 'raster', tileSize: 256,
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-    });
-    map.addSource('basemap-gaode', {
-      type: 'raster', tileSize: 256,
-      tiles: [1, 2, 3, 4].map((n) =>
-        'https://webrd0' + n + '.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'),
-    });
-    // 无字高德：wprd 子域＋scl=2&style=7（完整保留路网、建筑地块、水系与绿地，去除全部文字注记；
-    // 512×512 retina 高清、GCJ02 与路线同通道对齐）
-    map.addSource('basemap-gaode-plain', {
-      type: 'raster', tileSize: 256,
-      tiles: [1, 2, 3, 4].map((n) =>
-        'https://wprd0' + n + '.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scl=2&style=7&x={x}&y={y}&z={z}'),
-    });
-    // 高德卫星图：webst01-04 style=6 纯卫星影像（免 key 公共瓦片，GCJ02 偏移与高德矢量同源）
-    map.addSource('basemap-gaode-sat', {
-      type: 'raster', tileSize: 256, maxzoom: 18,
-      tiles: [1, 2, 3, 4].map((n) =>
-        'https://webst0' + n + '.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}'),
-    });
-    map.addSource('basemap-carto', {
-      type: 'raster', tileSize: 256,
-      tiles: ['https://basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png?key=cb1_5e93_1_df67d9c33ed32773609298af'],
-    });
-    // 用地（planblock，2026-11-27 扩容）：上海规划用地图——不透明白底彩色地块、无文字注记。
-    // 层级：LOD 表声称 0–23 但实际缓存 z10–18（z9/19/20 实测 404）——minzoom 10 免掉
-    // 总览档的无谓 404 请求（z<10 用地层空白＝白底＋线网，用户终局裁定接受独立态）；
-    // maxzoom 18＝更深处 overzoom 复用 18 级瓦片（MapLibre raster 语义）。市域外瓦片 404
-    // 静默空白不阻断。坐标 WGS84 恒等（实测亚像素配准，研究报告 2.2 节）。
+    if (!map || map.getSource('basemap-veil')) return;
     map.addSource('basemap-planblock', {
       type: 'raster', tileSize: 256, minzoom: 10, maxzoom: 18,
       tiles: ['https://map4.shanghai-map.net/arcgis/rest/services/planblock/MapServer/tile/{z}/{y}/{x}'],
     });
-    // 卫星（shanghai_W，2026-11-27 扩容）：上海正射航空影像（上海测绘院）——无文字、
-    // 无 key 无配额、CORS 反射（研究报告 2.4 节）；maxzoom 20 同上 overzoom 语义。
-    // ⚠ 实际缓存 z12 起（z11 及以下 404，LOD 表声称 z0–20 表实不符——2026-11-27 主窗口
-    // 实测确诊「卫星态拉远空白」），故本态＝双层结构（2026-11-27 用户裁定修法）：
-    //   垫底层 basemap-shanghai_W-underlay＝Esri World Imagery（下方新 source），
-    //     layer maxzoom 12——z<12 渲染、z≥12 不渲染不请求；
-    //   卫星层 basemap-shanghai_W＝layer minzoom 12——z≥12 才渲染、z<12 不再发 404 请求。
-    // 交界 z=12 恰好卫星接管、垫底退场，无重叠无空档。天地图 img_w+cia_w（官方 key
-    // 渠道）为后备未接。
     map.addSource('basemap-shanghai_W', {
       type: 'raster', tileSize: 256, maxzoom: 20,
       tiles: ['https://map4.shanghai-map.net/arcgis/rest/services/shanghai_W/MapServer/tile/{z}/{y}/{x}'],
     });
-    // 卫星垫底（Esri World Imagery，2026-11-27 用户裁定）：卫星态低 zoom（z<12）的底图。
-    // 选它不选无字高德的关键＝3857 标准 XYZ、WGS84 恒等——与 shanghai_W 同坐标系，
-    // z12 交界底图零位置跳变（高德是 GCJ02 会跳 ~500m）；主窗口实测 z3/6/9/11 上海区域
-    // 全 200、CORS *。256px 标准 LOD；服务层级覆盖远超 z12，无需 source 级 zoom 参数
-    //（渲染边界全在 layer 级，见上方双层结构注）。署名＝卫星态文案追加「低层影像
-    // © Esri」（Esri 服务条款要求署名，口径同 CARTO 硬性署名先例）。
     map.addSource('basemap-esri-imagery', {
       type: 'raster', tileSize: 256,
       tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
@@ -1346,25 +1304,10 @@
         ]] },
       },
     });
-    // 省界层在底图之上、线路之下（2026-11-23）：raster＋白遮罩插到省界层之下（界线浮在
-    // 遮罩与瓦片上不被盖住）；省界层异常缺失时回落旧行为＝插到首条线路层之下。
     const before = map.getLayer('provinces') ? 'provinces'
       : (map.getLayer(LINE_LAYER_IDS[0]) ? LINE_LAYER_IDS[0] : undefined);
-    map.addLayer({ id: 'basemap-osm', type: 'raster', source: 'basemap-osm',
-      layout: { visibility: 'none' }, paint: { 'raster-opacity': 1 } }, before);
-    map.addLayer({ id: 'basemap-gaode', type: 'raster', source: 'basemap-gaode',
-      layout: { visibility: 'none' }, paint: { 'raster-opacity': 1 } }, before);
-    map.addLayer({ id: 'basemap-gaode-plain', type: 'raster', source: 'basemap-gaode-plain',
-      layout: { visibility: 'none' }, paint: { 'raster-opacity': 1 } }, before);
-    map.addLayer({ id: 'basemap-gaode-sat', type: 'raster', source: 'basemap-gaode-sat',
-      layout: { visibility: 'none' }, paint: { 'raster-opacity': 1 } }, before);
-    map.addLayer({ id: 'basemap-carto', type: 'raster', source: 'basemap-carto',
-      layout: { visibility: 'none' }, paint: { 'raster-opacity': 1 } }, before);
     map.addLayer({ id: 'basemap-planblock', type: 'raster', source: 'basemap-planblock',
       layout: { visibility: 'none' }, paint: { 'raster-opacity': 1 } }, before);
-    // 卫星态双层（见上方 source 注）：垫底层 maxzoom 12（z≥12 不渲染不请求）＋卫星层
-    // minzoom 12（z<12 不渲染不发请求，低 zoom 404 空白的根治）。两 layer 均只在
-    // shanghai_W 态置 visible（applyBasemapToMap），zoom 分工交给 layer 级 min/maxzoom。
     map.addLayer({ id: 'basemap-shanghai_W-underlay', type: 'raster', source: 'basemap-esri-imagery',
       maxzoom: 12, layout: { visibility: 'none' }, paint: { 'raster-opacity': 1 } }, before);
     map.addLayer({ id: 'basemap-shanghai_W', type: 'raster', source: 'basemap-shanghai_W',
@@ -1373,118 +1316,69 @@
       layout: { visibility: 'none' },
       paint: {
         'fill-color': '#ffffff', 'fill-opacity': veilOpacityFor(false),
-        // demo 高亮渐变：底图白遮罩常态⇄聚焦档切换（60⇄40 / 35⇄30）走 transition 渐变
         'fill-opacity-transition': { duration: 420 },
       } }, before);
   }
-  // 应用到地图：层可见性＋显示坐标变换＋四个 source 全量 setData 重渲染＋标签重排
-  //（复用既有 render 函数，mode 变了自然产出变换后坐标）。箭头 icon-rotate 角度是 WGS84
-  // 下算的——GCJ 常量级偏移（百米级）对方向角影响可忽略，不重算；fitAll/选中定位用的
-  // dispBbox 已是显示坐标（与渲染同帧），不特殊处理。
-  // 无地铁纯净矢量底图（OpenFreeMap Bright 矢量瓦片，免 key，WGS84 精确对齐）：
-  // 完整保留路网、建筑地块、水系与绿地，彻底剔除全部地铁/铁路/轨交图层与站标；
-  // 支持「纯净矢量（中文路名地名）」与「纯净无字（纯路网建筑无注记）」双态实时切换。
-  const OFM_STATE = { status: 'idle', baseIds: [], labelIds: [] };
-  function syncOfmLayerVisibility() {
-    if (!S.map || OFM_STATE.status !== 'ready') return;
-    const showBase = S.basemap === 'ofm-plain' || S.basemap === 'ofm-labeled';
-    const showLbl = S.basemap === 'ofm-labeled';
-    for (const id of OFM_STATE.baseIds) {
-      if (S.map.getLayer(id)) S.map.setLayoutProperty(id, 'visibility', showBase ? 'visible' : 'none');
-    }
-    for (const id of OFM_STATE.labelIds) {
-      if (S.map.getLayer(id)) S.map.setLayoutProperty(id, 'visibility', showLbl ? 'visible' : 'none');
-    }
+
+  function ensurePmtilesBasemap() {
+    if (!S.map || PM_STATE.ready || !G.SHMETRO_BASEMAP) return;
+    const before = S.map.getLayer('basemap-veil') ? 'basemap-veil'
+      : (S.map.getLayer('provinces') ? 'provinces' : undefined);
+    const res = G.SHMETRO_BASEMAP.ensurePmtilesLayers(S.map, before, 'pm-idx');
+    PM_STATE.baseIds = res.baseIds;
+    PM_STATE.labelIds = res.labelIds;
+    PM_STATE.ready = true;
   }
-  function ensureOfmVectorBasemap() {
-    if (!S.map || OFM_STATE.status !== 'idle') return;
-    OFM_STATE.status = 'loading';
-    fetch('https://tiles.openfreemap.org/styles/bright')
-      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then((styleJson) => {
-        const map = S.map;
-        if (!map || !styleJson || !Array.isArray(styleJson.layers)) { OFM_STATE.status = 'error'; return; }
-        if (!map.getSource('basemap-ofm-omt')) {
-          map.addSource('basemap-ofm-omt', { type: 'vector', url: 'https://tiles.openfreemap.org/planet' });
-        }
-        const before = map.getLayer('basemap-veil') ? 'basemap-veil'
-          : (map.getLayer('provinces') ? 'provinces' : undefined);
-        const railRe = /rail|transit|subway|metro|train|ferry/i;
-        const skipSymbolRe = /road_oneway|shield|airport/i;
-        for (const raw of styleJson.layers) {
-          if (!raw || !raw.id || raw.source !== 'openmaptiles') continue;
-          if (railRe.test(raw.id)) continue;
-          if (raw['source-layer'] === 'poi') continue;
-          const isSym = raw.type === 'symbol';
-          if (isSym && skipSymbolRe.test(raw.id)) continue;
-          const ly = JSON.parse(JSON.stringify(raw));
-          ly.id = 'ofm-' + raw.id;
-          ly.source = 'basemap-ofm-omt';
-          ly.layout = ly.layout || {};
-          ly.layout.visibility = 'none';
-          if (isSym) {
-            delete ly.layout['icon-image'];
-            delete ly.layout['icon-size'];
-            delete ly.layout['icon-offset'];
-            delete ly.layout['icon-anchor'];
-            delete ly.layout['icon-padding'];
-            if (!ly.layout['text-field']) continue;
-            ly.layout['text-field'] = ['coalesce', ['get', 'name:zh'], ['get', 'name:zh-Hans'], ['get', 'name']];
-            const tf = ly.layout['text-font'];
-            if (Array.isArray(tf) && tf.some((f) => typeof f === 'string' && /bold/i.test(f))) {
-              ly.layout['text-font'] = ['Noto Sans Bold'];
-            } else {
-              ly.layout['text-font'] = ['Noto Sans Regular'];
-            }
-          }
-          try {
-            if (!map.getLayer(ly.id)) {
-              map.addLayer(ly, before);
-              if (isSym) OFM_STATE.labelIds.push(ly.id);
-              else OFM_STATE.baseIds.push(ly.id);
-            }
-          } catch (e) { /* skip incompatible optional layer */ }
-        }
-        OFM_STATE.status = 'ready';
-        syncOfmLayerVisibility();
-      })
-      .catch(() => { OFM_STATE.status = 'idle'; });
+
+  function ensureTiandituBasemap(promptIfMissing) {
+    if (!S.map || !G.SHMETRO_BASEMAP) return false;
+    if (TDT_STATE.ready) return true;
+    const tk = G.SHMETRO_BASEMAP.getTiandituKey(promptIfMissing);
+    if (!tk) return false;
+    const before = S.map.getLayer('basemap-veil') ? 'basemap-veil'
+      : (S.map.getLayer('provinces') ? 'provinces' : undefined);
+    const res = G.SHMETRO_BASEMAP.ensureTiandituLayers(S.map, before, 'bm-tdt', tk);
+    if (!res) return false;
+    TDT_STATE.vec = res.vec;
+    TDT_STATE.img = res.img;
+    TDT_STATE.ready = true;
+    return true;
   }
 
   function applyBasemapToMap() {
     if (S.basemap !== 'off') ensureBasemapLayers();
-    if (S.basemap === 'ofm-plain' || S.basemap === 'ofm-labeled') ensureOfmVectorBasemap();
-    recomputeDimmed();   // 2026-11-27 深图态高亮策略：底图切换时 dim 集随明暗类重算（深图⇄浅色策略跟随、切走无残留——下方重设 source 读 S.dimmed）
-    syncBasemapVeil();   // 遮罩档位随聚焦态与底图态（建层先落当态常态档，聚焦中开底图即刻换聚焦档；深图态恒常态档）
+    if (S.basemap === 'osm-vec' || S.basemap === 'osm-plain') ensurePmtilesBasemap();
+    if (S.basemap === 'tdt-vec' || S.basemap === 'tdt-img') {
+      if (!ensureTiandituBasemap(true)) {
+        S.basemap = 'osm-vec';
+        syncBasemapUI();
+        ensurePmtilesBasemap();
+      }
+    }
+    recomputeDimmed();
+    syncBasemapVeil();
     const vis = (layerId, on) => {
       if (S.map.getLayer(layerId)) S.map.setLayoutProperty(layerId, 'visibility', on ? 'visible' : 'none');
     };
-    vis('basemap-osm', S.basemap === 'osm');
-    vis('basemap-gaode', S.basemap === 'gaode');
-    vis('basemap-gaode-plain', S.basemap === 'gaode-plain');
-    vis('basemap-gaode-sat', S.basemap === 'gaode-sat');
-    syncOfmLayerVisibility();
-    vis('basemap-carto', S.basemap === 'carto');
+    const showPmBase = S.basemap === 'osm-vec' || S.basemap === 'osm-plain';
+    const showPmLbl = S.basemap === 'osm-vec';
+    for (const id of PM_STATE.baseIds) vis(id, showPmBase);
+    for (const id of PM_STATE.labelIds) vis(id, showPmLbl);
+    for (const id of TDT_STATE.vec) vis(id, S.basemap === 'tdt-vec');
+    for (const id of TDT_STATE.img) vis(id, S.basemap === 'tdt-img');
     vis('basemap-planblock', S.basemap === 'planblock');
-    // 卫星态两 layer 同置 visible，zoom 分工在 layer 级 min/maxzoom（z12 分界，见
-    // ensureBasemapLayers 双层结构注）；切走卫星态两 layer 一并隐藏、无残留
     vis('basemap-shanghai_W-underlay', S.basemap === 'shanghai_W');
     vis('basemap-shanghai_W', S.basemap === 'shanghai_W');
-    // 遮罩随底图开关（不透明度＝veilOpacityFor 按底图明暗类归档取值：浅色矢量 60/40、
-    // carto 35/30、用地 32/27、卫星 32/22——见 VEIL_BANDS 注）
     vis('basemap-veil', S.basemap !== 'off');
-    // 显示坐标变换：高德矢量/无字/卫星三态同走 GCJ02；osm/carto/用地/上海卫星 WGS84 直通
-    S.dispCoord = V.makeDispCoord(isGaodeBasemap(S.basemap) ? 'gaode'
-      : (S.basemap === 'carto' ? 'carto' : 'none'));
+    // 全线底图均为 WGS-84 / CGCS2000 原生一致坐标，零偏移直通
+    S.dispCoord = V.makeDispCoord('none');
     if (S.map.getSource('lines')) S.map.getSource('lines').setData(renderLinesFC());
     if (S.map.getSource('stops')) S.map.getSource('stops').setData(renderStopsFC());
     if (S.map.getSource('pills')) S.map.getSource('pills').setData(renderPillsFC());
-    applyProvincesToMap();   // 省界与线路数据同一显示变换通道：gaode 态下坐标随 dispCoord 重投影
-    applyDistrictsToMap();   // 区界同通道重投影（2026-11-27）
-    rebuildConnLayers();   // 渐变/重画特征坐标必须同帧过 S.dispCoord（2026-11-22 用户需求 3）
+    applyProvincesToMap();
+    applyDistrictsToMap();
+    rebuildConnLayers();
     if (S.tl.active) {
-      // 关键修复：切换高德无字等底图时 rebuildConnLayers 会重建 arrow-fade/conn-blend 等市域线层，
-      // 必须立即重新隐藏常规图层，确保画面严格与时间轴同步！
       setNormalLayersVisible(false);
       rebuildTimelinePrecomp();
       setTimelineLayersVisible(true);
@@ -6486,8 +6380,8 @@
     syncPhaseUI();     // 与 phaseCycle 初始态（all）对齐：按钮文案「全部」
     syncNamesUI();     // 与 namesOn 初始态（true）对齐：按钮文案「显示」
     syncBasemapUI();
-    // 底图初始＝高德（清单 5 态默认落在高德；「无」白板态退役、carto 后备不进清单）
-    setBasemap('gaode');
+    // 底图初始＝自制本地 OSM PMTiles 矢量底图（WGS-84 精准对齐、无高德依赖、无外部字体/瓦片配额限制）
+    setBasemap('osm-vec');
   }
 
   // ---------- 启动 ----------

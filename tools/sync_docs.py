@@ -17,19 +17,32 @@ def main():
         "index.html",
         "construction.html",
         "trackmap.html",
+        "src/pmtiles_basemap.js",
         "src/viewer_core.js",
         "src/viewer.js",
         "src/construction_core.js",
         "src/jcy_chart.js",
         "src/construction.js",
         "src/trackmap.js",
+        "assets/vendor/pmtiles.js",
         "assets/fonts/subset-fzzch.woff2",
+        "basemap/shanghai.pmtiles",
     ):
         src = ROOT / rel
         dst = DOCS / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        if not (dst.is_file() and dst.stat().st_size == src.stat().st_size and dst.stat().st_mtime >= src.stat().st_mtime):
+            shutil.copy2(src, dst)
         print(f"synced {rel} -> docs/{rel} ({dst.stat().st_size:,} B)")
+    # 同步本地矢量字体 PBF 切片（英数/标点，汉字走浏览器 localIdeographFontFamily）
+    glyph_src = ROOT / "assets/fonts/glyphs"
+    if glyph_src.is_dir():
+        for gf in sorted(glyph_src.rglob("*.pbf")):
+            rel_g = gf.relative_to(ROOT)
+            gdst = DOCS / rel_g
+            gdst.parent.mkdir(parents=True, exist_ok=True)
+            if not (gdst.is_file() and gdst.stat().st_size == gf.stat().st_size):
+                shutil.copy2(gf, gdst)
     # 确保所有静态资源存在
     for required in (
         "net/lines.geojson",
@@ -44,6 +57,9 @@ def main():
         "net/real_labels.json",
         "net/real_construction_geom.json",
         "assets/vendor/maplibre-gl.js",
+        "assets/vendor/pmtiles.js",
+        "src/pmtiles_basemap.js",
+        "basemap/shanghai.pmtiles",
         "basemap/provinces-wgs84.json",
         "basemap/provinces-light.json",
         "basemap/districts-wgs84.json",

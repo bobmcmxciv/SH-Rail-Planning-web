@@ -53,7 +53,8 @@
       lastMs: 0,
       lastGeo: null,
     },
-    ofm: { status: 'idle', baseIds: [], labelIds: [] },
+    pm: { ready: false, baseIds: [], labelIds: [] },
+    tdt: { ready: false, vec: [], img: [] },
     lineIndex: [],
     lineBbox: new Map(),
     labelPool: [],
@@ -62,18 +63,14 @@
   const SPEEDS = [1, 2, 4];
   const BM_LABEL = {
     white: '白板',
-    gaode: '高德',
-    'gaode-plain': '高德无字',
-    'gaode-sat': '高德卫星',
-    'ofm-labeled': '纯净矢量',
-    'ofm-plain': '纯净无字',
-    osm: 'OSM',
+    'osm-vec': '自制矢量',
+    'osm-plain': '自制无字',
+    'tdt-vec': '天地图矢量',
+    'tdt-img': '天地图卫星',
   };
   const EMPTY_FC = { type: 'FeatureCollection', features: [] };
 
-  function isGaode(bm) {
-    return bm === 'gaode' || bm === 'gaode-plain' || bm === 'gaode-sat';
-  }
+  function isGaode() { return false; }
 
   async function fetchFirstJson(urls) {
     for (const u of urls) {
@@ -194,76 +191,48 @@
     return km;
   }
 
-  function ensureOfmVector() {
-    if (S.ofm.status !== 'idle' || !S.map) return;
-    S.ofm.status = 'loading';
-    fetch('https://tiles.openfreemap.org/styles/bright')
-      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then((styleJson) => {
-        const map = S.map;
-        if (!map || !styleJson || !Array.isArray(styleJson.layers)) { S.ofm.status = 'idle'; return; }
-        if (!map.getSource('bm-ofm')) {
-          map.addSource('bm-ofm', { type: 'vector', url: 'https://tiles.openfreemap.org/planet' });
-        }
-        const before = map.getLayer('bm-veil') ? 'bm-veil' : undefined;
-        const railRe = /rail|transit|subway|metro|train|ferry/i;
-        const skipSym = /road_oneway|shield|airport/i;
-        for (const raw of styleJson.layers) {
-          if (!raw || !raw.id || raw.source !== 'openmaptiles') continue;
-          if (railRe.test(raw.id) || raw['source-layer'] === 'poi') continue;
-          const isSym = raw.type === 'symbol';
-          if (isSym && skipSym.test(raw.id)) continue;
-          const ly = JSON.parse(JSON.stringify(raw));
-          ly.id = 'ofm-' + raw.id;
-          ly.source = 'bm-ofm';
-          ly.layout = ly.layout || {};
-          ly.layout.visibility = 'none';
-          if (isSym) {
-            delete ly.layout['icon-image'];
-            delete ly.layout['icon-size'];
-            if (!ly.layout['text-field']) continue;
-            ly.layout['text-field'] = ['coalesce', ['get', 'name:zh'], ['get', 'name:zh-Hans'], ['get', 'name']];
-            ly.layout['text-font'] = ['Noto Sans Regular'];
-          }
-          try {
-            if (!map.getLayer(ly.id)) {
-              map.addLayer(ly, before);
-              if (isSym) S.ofm.labelIds.push(ly.id);
-              else S.ofm.baseIds.push(ly.id);
-            }
-          } catch (e) { /* skip */ }
-        }
-        S.ofm.status = 'ready';
-        syncBasemapVisibility();
-      })
-      .catch(() => { S.ofm.status = 'idle'; });
+  function ensurePmtilesVector() {
+    if (S.pm.ready || !S.map || !window.SHMETRO_BASEMAP) return;
+    const before = S.map.getLayer('bm-veil') ? 'bm-veil' : undefined;
+    const res = window.SHMETRO_BASEMAP.ensurePmtilesLayers(S.map, before, 'pm-tm');
+    S.pm.baseIds = res.baseIds;
+    S.pm.labelIds = res.labelIds;
+    S.pm.ready = true;
+  }
+
+  function ensureTianditu(promptIfMissing) {
+    if (!S.map || !window.SHMETRO_BASEMAP) return false;
+    if (S.tdt.ready) return true;
+    const tk = window.SHMETRO_BASEMAP.getTiandituKey(promptIfMissing);
+    if (!tk) return false;
+    const before = S.map.getLayer('bm-veil') ? 'bm-veil' : undefined;
+    const res = window.SHMETRO_BASEMAP.ensureTiandituLayers(S.map, before, 'bm-tm-tdt', tk);
+    if (!res) return false;
+    S.tdt.vec = res.vec;
+    S.tdt.img = res.img;
+    S.tdt.ready = true;
+    return true;
   }
 
   function syncBasemapVisibility() {
     const map = S.map;
     if (!map || !S.styleReady) return;
     const vis = (id, on) => { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'); };
-    vis('bm-gaode', S.basemap === 'gaode');
-    vis('bm-gaode-plain', S.basemap === 'gaode-plain');
-    vis('bm-gaode-sat', S.basemap === 'gaode-sat');
-    vis('bm-osm', S.basemap === 'osm');
-    const ofmBase = S.basemap === 'ofm-labeled' || S.basemap === 'ofm-plain';
-    const ofmLbl = S.basemap === 'ofm-labeled';
-    for (const id of S.ofm.baseIds) vis(id, ofmBase);
-    for (const id of S.ofm.labelIds) vis(id, ofmLbl);
+    const pmBase = S.basemap === 'osm-vec' || S.basemap === 'osm-plain';
+    const pmLbl = S.basemap === 'osm-vec';
+    for (const id of S.pm.baseIds) vis(id, pmBase);
+    for (const id of S.pm.labelIds) vis(id, pmLbl);
+    for (const id of S.tdt.vec) vis(id, S.basemap === 'tdt-vec');
+    for (const id of S.tdt.img) vis(id, S.basemap === 'tdt-img');
     const isWhite = S.basemap === 'white';
-    const isSat = S.basemap === 'gaode-sat';
+    const isSat = S.basemap === 'tdt-img';
+    const isPm = pmBase;
     vis('bg-provinces', isWhite);
     vis('bg-districts', isWhite);
     vis('bm-veil', !isWhite);
-    if (map.getLayer('bm-gaode-sat')) {
-      map.setPaintProperty('bm-gaode-sat', 'raster-brightness-max', isSat ? 0.68 : 1.0);
-      map.setPaintProperty('bm-gaode-sat', 'raster-saturation', isSat ? -0.22 : 0);
-      map.setPaintProperty('bm-gaode-sat', 'raster-contrast', isSat ? 0.08 : 0);
-    }
     if (map.getLayer('bm-veil')) {
       map.setPaintProperty('bm-veil', 'background-color', isSat ? '#0b1220' : '#ffffff');
-      map.setPaintProperty('bm-veil', 'background-opacity', isSat ? 0.26 : 0.48);
+      map.setPaintProperty('bm-veil', 'background-opacity', isSat ? 0.24 : (isPm ? 0.14 : 0.42));
     }
     if (map.getLayer('rt-platforms-outline')) {
       map.setPaintProperty('rt-platforms-outline', 'line-color', isSat ? '#ffffff' : 'rgba(15,23,42,0.28)');
@@ -278,16 +247,16 @@
   }
 
   function setBasemap(bm) {
+    if (bm === 'tdt-vec' || bm === 'tdt-img') {
+      if (!ensureTianditu(true)) bm = 'white';
+    }
     S.basemap = bm;
     $('btnBasemap').textContent = '底图：' + (BM_LABEL[bm] || bm);
     document.querySelectorAll('#basemapMenu button').forEach((b) => {
       b.classList.toggle('active', b.dataset.bm === bm);
     });
-    if (bm === 'ofm-labeled' || bm === 'ofm-plain') ensureOfmVector();
-    const prevGaode = isGaode(S.basemap === bm ? '' : '');
-    S.dispCoord = isGaode(bm)
-      ? (lon, lat) => V.wgs84ToGcj02(lon, lat)
-      : (lon, lat) => [lon, lat];
+    if (bm === 'osm-vec' || bm === 'osm-plain') ensurePmtilesVector();
+    S.dispCoord = (lon, lat) => [lon, lat];
     if (S.styleReady) {
       syncBasemapVisibility();
       refreshAllSources();
@@ -322,27 +291,12 @@
       zoom: 10.6,
       minZoom: 8.5,
       maxZoom: 18.2,
+      localIdeographFontFamily: (window.SHMETRO_BASEMAP ? window.SHMETRO_BASEMAP.LOCAL_CJK_FONT : "'PingFang SC', 'Microsoft YaHei', sans-serif"),
       attributionControl: false,
       style: {
         version: 8,
-        glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+        glyphs: (window.SHMETRO_BASEMAP ? window.SHMETRO_BASEMAP.glyphsUrl() : 'assets/fonts/glyphs/{fontstack}/{range}.pbf'),
         sources: {
-          'bm-gaode': {
-            type: 'raster', tileSize: 256,
-            tiles: ['1', '2', '3', '4'].map((n) => `https://webrd0${n}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}`),
-          },
-          'bm-gaode-plain': {
-            type: 'raster', tileSize: 256,
-            tiles: ['1', '2', '3', '4'].map((n) => `https://wprd0${n}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scl=2&style=7&x={x}&y={y}&z={z}`),
-          },
-          'bm-gaode-sat': {
-            type: 'raster', tileSize: 256,
-            tiles: ['1', '2', '3', '4'].map((n) => `https://webst0${n}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}`),
-          },
-          'bm-osm': {
-            type: 'raster', tileSize: 256,
-            tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-          },
           'bg-provinces': { type: 'geojson', data: EMPTY_FC },
           'bg-districts': { type: 'geojson', data: EMPTY_FC },
           'real-tracks': { type: 'geojson', data: EMPTY_FC },
@@ -355,11 +309,7 @@
         },
         layers: [
           { id: 'bg-fill', type: 'background', paint: { 'background-color': '#f8fafc' } },
-          { id: 'bm-gaode', type: 'raster', source: 'bm-gaode', layout: { visibility: 'none' } },
-          { id: 'bm-gaode-plain', type: 'raster', source: 'bm-gaode-plain', layout: { visibility: 'none' } },
-          { id: 'bm-gaode-sat', type: 'raster', source: 'bm-gaode-sat', layout: { visibility: 'none' } },
-          { id: 'bm-osm', type: 'raster', source: 'bm-osm', layout: { visibility: 'none' } },
-          { id: 'bm-veil', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': '#ffffff', 'background-opacity': 0.45 } },
+          { id: 'bm-veil', type: 'background', layout: { visibility: 'none' }, paint: { 'background-color': '#ffffff', 'background-opacity': 0.14 } },
           { id: 'bg-provinces', type: 'line', source: 'bg-provinces', paint: { 'line-color': '#cbd5e1', 'line-width': 1.2 } },
           { id: 'bg-districts', type: 'line', source: 'bg-districts', paint: { 'line-color': '#e2e8f0', 'line-width': 0.8, 'line-dasharray': [3, 3] } },
           // 1. 国铁干线（真实配线）

@@ -475,6 +475,27 @@ assert(l16LyPlats.length === 2 && l16LyPlats.every((f) => f.geometry.coordinates
 const maxPlatVerts = Math.max(...realPlats.features.filter((f) => f.properties.kind !== 'depot_shed').map((f) => f.geometry.coordinates[0].length - 1));
 assert(maxPlatVerts <= 20, `A129: jagged multi-vertex platforms must be straightened (max verts=${maxPlatVerts} > 20)`);
 
+// A131-A133: Self-hosted OSM PMTiles vector basemap, zero Gaode (autonavi), zero Leaflet/flag icons, optional WGS-84 Tianditu
+const prodFiles = [
+  'docs/index.html', 'docs/construction.html', 'docs/trackmap.html',
+  'docs/src/viewer.js', 'docs/src/construction.js', 'docs/src/trackmap.js', 'docs/src/pmtiles_basemap.js',
+];
+for (const rel of prodFiles) {
+  const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  assert(!/autonavi\.com/i.test(txt), `A132: ${rel} must not contain any Gaode autonavi.com URLs`);
+  assert(!/leaflet-attribution-flag|🇺🇦/i.test(txt), `A131: ${rel} must not contain Leaflet or Ukraine flag icon`);
+}
+assert(fs.statSync(path.join(ROOT, 'docs/basemap/shanghai.pmtiles')).size > 10 * 1024 * 1024,
+  'A131: docs/basemap/shanghai.pmtiles must exist and contain Shanghai+YRD vector tiles');
+assert(fs.existsSync(path.join(ROOT, 'docs/assets/vendor/pmtiles.js')), 'A131: local pmtiles.js vendor bundle must exist');
+assert(fs.existsSync(path.join(ROOT, 'docs/assets/fonts/glyphs/Noto Sans Regular/0-255.pbf')),
+  'A131: local Latin/digit glyph PBFs must exist for zero-external-font rendering');
+assert(viewerSrc.includes("setBasemap('osm-vec')") && !viewerSrc.includes("setBasemap('gaode')"),
+  'A131/A132: index.html viewer default basemap must be self-hosted osm-vec, not gaode');
+const pmSrc = fs.readFileSync(path.join(ROOT, 'docs/src/pmtiles_basemap.js'), 'utf8');
+assert(pmSrc.includes('tianditu.gov.cn') && pmSrc.includes('TILEMATRIXSET='),
+  'A133: pmtiles_basemap.js must support optional WGS-84/CGCS2000 Tianditu Web Mercator WMTS');
+
 console.log('ALL ENHANCEMENT TESTS PASSED!');
 console.log(JSON.stringify({
   physicalStations: netAll.total.stations,
