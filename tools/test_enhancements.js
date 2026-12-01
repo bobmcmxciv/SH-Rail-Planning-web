@@ -402,6 +402,36 @@ const dpBeizhai = (conData.depots || []).find((d) => d.id === 'dp-beizhai');
 assert(dpBeizhai && Array.isArray(dpBeizhai.leadTrack) && dpBeizhai.leadTrack.some((p) => p[0] > 121.335 && p[1] > 31.239),
   'A117: dp-beizhai leadTrack must follow 金沙江西路 corridor per 保护区 17.jpg');
 
+// A123-A124: Existing-line coordinate decoupling (Jinshan Railway), recovered V1.0b PDF platforms, Kangheng Rd, and z17 Gaode station fixes
+const stXq = stopsFC.features.find((f) => f.properties.sid === 'l0009-s02');
+const stJsw = stopsFC.features.find((f) => f.properties.sid === 'l0009-s06');
+assert(stXq && Math.hypot(stXq.geometry.coordinates[0] - 121.315922, stXq.geometry.coordinates[1] - 31.059349) < 0.0005,
+  'A123: l0009-s02 新桥 must use Gaode z17 WGS-84 coordinate decoupled from V1.0b PDF');
+assert(stJsw && Math.hypot(stJsw.geometry.coordinates[0] - 121.357991, stJsw.geometry.coordinates[1] - 30.730624) < 0.0005,
+  'A123: l0009-s06 金山卫 must use Gaode z17 WGS-84 coordinate decoupled from V1.0b PDF');
+const khPlat = realPlats.features.find((f) => f.properties.lid === 'l0026' && f.properties.stName === '康恒路');
+assert(khPlat, 'A124: 11号线康恒路 (post-V1.0b PDF 2024-09-28) must have a real-scale platform in real_platforms.geojson');
+assert((realLabels.labels || []).some((l) => l.name === '康恒路'), 'A124: real_labels.json must include 康恒路 station label');
+const lxmStop = stopsFC.features.find((f) => f.properties.sid === 'l0025-s21');
+const hasLxmPlat = realPlats.features.some((f) => {
+  if (f.properties.lid !== 'l0025' || f.properties.kind === 'depot_shed') return false;
+  const ring = f.geometry.coordinates[0];
+  const n = Math.max(1, ring.length - 1);
+  const cx = ring.slice(0, n).reduce((a, p) => a + p[0], 0) / n;
+  const cy = ring.slice(0, n).reduce((a, p) => a + p[1], 0) / n;
+  return Math.hypot((cx - lxmStop.geometry.coordinates[0]) * 95100, (cy - lxmStop.geometry.coordinates[1]) * 111320) < 120;
+});
+assert(hasLxmPlat, 'A124: 10号线老西门 (V1.0b PDF fs platform) must be recovered in real_platforms.geojson');
+const stMagLy = stopsFC.features.find((f) => f.properties.sid === 'l0054-s08');
+assert(stMagLy && stMagLy.geometry.coordinates[1] > 31.2042 && stMagLy.geometry.coordinates[0] > 121.553,
+  'A124: 磁浮龙阳路 must sit at real elevated Maglev station [121.553462, 31.204660]');
+const stL16Ls = stopsFC.features.find((f) => f.properties.sid === 'l0031-s03');
+assert(stL16Ls && Math.hypot(stL16Ls.geometry.coordinates[0] - 121.589143, stL16Ls.geometry.coordinates[1] - 31.155037) < 0.0005,
+  'A124: 16号线罗山路 must sit at real z17 Gaode elevated interchange [121.589143, 31.155037]');
+const stL1Shz = stopsFC.features.find((f) => f.properties.sid === 'l0015-s13');
+assert(stL1Shz && stL1Shz.geometry.coordinates[1] < 31.2500,
+  'A124: 1号线上海火车站 must sit at South Square (抹陵路), not on railway tracks');
+
 console.log('ALL ENHANCEMENT TESTS PASSED!');
 console.log(JSON.stringify({
   physicalStations: netAll.total.stations,

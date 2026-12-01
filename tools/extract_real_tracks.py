@@ -1365,10 +1365,10 @@ def main():
                         "properties": props,
                     })
 
-        # D. 真实尺寸单色站台多边形（排除画板外杂质、白色遮罩、极小点状铆钉及 16 号线微小高架墩）
+        # D. 真实尺寸单色站台多边形（含填充+描边型 fs 如 10号线老西门；排除画板外杂质、白色遮罩、极小点状铆钉及 16 号线微小高架墩）
         # 同时提取 V1.0b PDF 中金山铁路沿线真实黑色国铁站台（莘庄、春申、新桥、车墩、叶榭、亭林、金山园区、金山卫），
         # 彻底替代原先错位的 fallback 合成站台框。
-        elif tp == "f" and d.get("fill") and not d.get("color"):
+        if (tp == "f" or tp == "fs") and d.get("fill") and (tp == "fs" or not d.get("color")):
             r = d.get("rect")
             if not r or r.x0 < 0 or r.y0 < 0 or r.x1 > page_w or r.y1 > page_h:
                 continue
@@ -1582,6 +1582,27 @@ def main():
     })
     depot_shed_count += 1
 
+    # 2a3. 补充 V1.0b PDF 出版后新开通既有站：11号线康恒路（2024-09-28 开通），严格吸附于 V1.0b PDF 11号线正线轨道中心
+    kangheng_ring = make_oriented_box_ring([121.54714, 31.15581], 0.966, 0.259, 180.0, 20.0)
+    platform_features.append({
+        "type": "Feature",
+        "geometry": {"type": "Polygon", "coordinates": [kangheng_ring]},
+        "properties": {
+            "lid": "l0026",
+            "name": "11号线",
+            "stName": "康恒路",
+            "color": "#76232F",
+            "ug": 1,
+            "kind": "platform",
+            "src": "pdf",
+            "ot": 2024.74,
+            "st": "opened",
+            "def": 1,
+            "bt": 2013.67,
+        },
+    })
+    raw_pdf_plats_by_lid["l0026"].append(kangheng_ring)
+
     # 2b. 仅对 PDF 未覆盖的补全线路/延伸段合成沿轨道切线方向的站台多边形，彻底杜绝 PDF 既有线（如 1号线上海火车站、磁浮龙阳路、金山线等）产生莫名悬浮站台框
     existing_plat_centers = []
     for pf in platform_features:
@@ -1604,7 +1625,9 @@ def main():
         stops_by_lid[lid].append((sp.get("stopIndex", 0), sp.get("name", ""), [round(coords[0], 5), round(coords[1], 5)]))
 
     fallback_plat_count = 0
-    synth_fallback_labels = []
+    synth_fallback_labels = [
+        {"name": "康恒路", "lon": 121.54714, "lat": 31.15581, "kind": "metro", "ot": 2024.74},
+    ]
     for lid, st_list in stops_by_lid.items():
         # 金山线与磁浮线已全部采用 V1.0b PDF 真实站台，绝不生成合成站台
         if lid in ("l0009", "l0054"):
