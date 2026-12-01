@@ -432,6 +432,34 @@ const stL1Shz = stopsFC.features.find((f) => f.properties.sid === 'l0015-s13');
 assert(stL1Shz && stL1Shz.geometry.coordinates[1] < 31.2500,
   'A124: 1号线上海火车站 must sit at South Square (抹陵路), not on railway tracks');
 
+// A127-A129: Under-construction trackmap platforms, Maglev (l0054) opened fix, and straightened jagged platforms
+assert(tmJsSrc.includes("'rt-platforms-approved'") && tmJsSrc.includes("'rt-platforms-building'"),
+  'A127: trackmap.js must render approved & under-construction station platform layers');
+const ucPlats = realPlats.features.filter((f) => f.properties.kind !== 'depot_shed' && f.properties.st === 'approved');
+assert(ucPlats.length >= 200 && ucPlats.every((f) => f.properties.at !== undefined && f.properties.bt !== undefined),
+  `A127: all approved/under-construction platforms must carry at & bt (found ${ucPlats.length})`);
+const magTracksFuture = realTracks.features.filter((f) => f.properties.lid === 'l0054' && f.properties.src === 'pdf' && f.properties.st !== 'opened');
+const magPlatsFuture = realPlats.features.filter((f) => f.properties.lid === 'l0054' && f.properties.src === 'pdf' && f.properties.st !== 'opened');
+assert(magTracksFuture.length === 0 && magPlatsFuture.length === 0,
+  `A128: all V1.0b PDF Maglev tracks & platforms must be stage=opened (found ${magTracksFuture.length} tracks, ${magPlatsFuture.length} plats non-opened)`);
+const magLongyangPlats = realPlats.features.filter((f) => {
+  if (f.properties.lid !== 'l0054' || f.properties.kind === 'depot_shed') return false;
+  const ring = f.geometry.coordinates[0];
+  const xs = ring.slice(0, -1).map((p) => p[0]);
+  const spanM = (Math.max(...xs) - Math.min(...xs)) * 95100;
+  return xs[0] < 121.56 && spanM > 150 && f.properties.st === 'opened';
+});
+assert(magLongyangPlats.length === 3, `A128: Maglev 龙阳路 must render all 3 opened 200m platforms, found ${magLongyangPlats.length}`);
+const l16LyPlats = realPlats.features.filter((f) => {
+  if (f.properties.lid !== 'l0031' || f.properties.kind === 'depot_shed') return false;
+  const ring = f.geometry.coordinates[0];
+  return ring[0][1] > 31.202;
+});
+assert(l16LyPlats.length === 2 && l16LyPlats.every((f) => f.geometry.coordinates[0].length === 5),
+  `A129: 16号线龙阳路 platforms must be straightened into crisp 4-corner rectangles (ring len=5), got ${JSON.stringify(l16LyPlats.map((f) => f.geometry.coordinates[0].length))}`);
+const maxPlatVerts = Math.max(...realPlats.features.filter((f) => f.properties.kind !== 'depot_shed').map((f) => f.geometry.coordinates[0].length - 1));
+assert(maxPlatVerts <= 20, `A129: jagged multi-vertex platforms must be straightened (max verts=${maxPlatVerts} > 20)`);
+
 console.log('ALL ENHANCEMENT TESTS PASSED!');
 console.log(JSON.stringify({
   physicalStations: netAll.total.stations,

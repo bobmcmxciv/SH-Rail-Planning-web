@@ -499,6 +499,42 @@
               'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.15, 12, 1.45, 15, 1.6, 17, 2.0, 18, 2.2],
             },
           },
+          // 6a0. 批复未开工与开工在建站台（与三态演进轨道保持一致：批复=透明虚框，在建=半透明实框）
+          {
+            id: 'rt-platforms-approved', type: 'fill', source: 'real-platforms',
+            filter: ['==', ['get', 'lid'], '__none__'],
+            paint: {
+              'fill-color': ['get', 'color'],
+              'fill-opacity': 0.20,
+            },
+          },
+          {
+            id: 'rt-platforms-approved-outline', type: 'line', source: 'real-platforms',
+            filter: ['==', ['get', 'lid'], '__none__'],
+            paint: {
+              'line-color': ['get', 'color'],
+              'line-dasharray': [2.4, 1.5],
+              'line-opacity': 0.62,
+              'line-width': 1.0,
+            },
+          },
+          {
+            id: 'rt-platforms-building', type: 'fill', source: 'real-platforms',
+            filter: ['==', ['get', 'lid'], '__none__'],
+            paint: {
+              'fill-color': ['get', 'color'],
+              'fill-opacity': 0.44,
+            },
+          },
+          {
+            id: 'rt-platforms-building-outline', type: 'line', source: 'real-platforms',
+            filter: ['==', ['get', 'lid'], '__none__'],
+            paint: {
+              'line-color': ['get', 'color'],
+              'line-opacity': 0.72,
+              'line-width': 1.1,
+            },
+          },
           // 6a. 暂缓开通站台（已建成但尚未开通，以灰色标识）
           {
             id: 'rt-platforms-def', type: 'fill', source: 'real-platforms',
@@ -687,6 +723,10 @@
     vis('rt-fb-ug-casing', S.toggles.fallback && isEvo && isSat);
     vis('rt-approved', isEvo && S.evo.showBuild);
     vis('rt-building', isEvo && S.evo.showBuild);
+    vis('rt-platforms-approved', isEvo && S.toggles.plat && S.evo.showBuild);
+    vis('rt-platforms-approved-outline', isEvo && S.toggles.plat && S.evo.showBuild);
+    vis('rt-platforms-building', isEvo && S.toggles.plat && S.evo.showBuild);
+    vis('rt-platforms-building-outline', isEvo && S.toggles.plat && S.evo.showBuild);
     vis('con-depots', !isEvo);
     for (const cid of ['con-iv-halo', 'con-iv-diff', 'con-iv-casing', 'con-iv-main', 'con-tbm']) {
       vis(cid, !isEvo && S.toggles.conIntervals);
@@ -749,13 +789,39 @@
       }
       map.setFilter('rt-approved', approvedF);
       map.setFilter('rt-building', buildingF);
+      // 批复未开工与开工在建站台（使在建线路在路轨图中同样具备清晰站台）
+      const platApprovedF = ['all',
+        ['!=', ['get', 'kind'], 'depot_shed'],
+        ['!=', ['get', 'def'], 1],
+        ['>', ['get', 'ot'], y + eps],
+        ['has', 'at'], ['<=', ['get', 'at'], y + eps],
+        ['any', ['!', ['has', 'bt']], ['>', ['get', 'bt'], y + eps]],
+      ];
+      const platBuildingF = ['all',
+        ['!=', ['get', 'kind'], 'depot_shed'],
+        ['!=', ['get', 'def'], 1],
+        ['>', ['get', 'ot'], y + eps],
+        ['has', 'bt'], ['<=', ['get', 'bt'], y + eps],
+      ];
+      if (!S.toggles.fallback) {
+        platApprovedF.push(['==', ['get', 'src'], 'pdf']);
+        platBuildingF.push(['==', ['get', 'src'], 'pdf']);
+      }
+      map.setFilter('rt-platforms-approved', platApprovedF);
+      map.setFilter('rt-platforms-approved-outline', platApprovedF);
+      map.setFilter('rt-platforms-building', platBuildingF);
+      map.setFilter('rt-platforms-building-outline', platBuildingF);
       map.setPaintProperty('rt-pdf-surf', 'line-opacity', focusOp(0.98));
       map.setPaintProperty('rt-pdf-ug', 'line-opacity', focusOp(0.94));
       map.setPaintProperty('rt-fb-surf', 'line-opacity', focusOp(0.98));
       map.setPaintProperty('rt-fb-ug', 'line-opacity', focusOp(0.94));
       map.setPaintProperty('rt-approved', 'line-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.56, 0.12] : 0.42);
       map.setPaintProperty('rt-building', 'line-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.62, 0.14] : 0.48);
-      map.setPaintProperty('rt-platforms', 'fill-opacity', focus ? ['case', ['==', ['get', 'lid'], focus], 0.95, 0.15] : 0.88);
+      map.setPaintProperty('rt-platforms-approved', 'fill-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.34, 0.06] : 0.20);
+      map.setPaintProperty('rt-platforms-approved-outline', 'line-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.78, 0.14] : 0.62);
+      map.setPaintProperty('rt-platforms-building', 'fill-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.58, 0.10] : 0.44);
+      map.setPaintProperty('rt-platforms-building-outline', 'line-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.85, 0.16] : 0.72);
+      map.setPaintProperty('rt-platforms', 'fill-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.95, 0.15] : 0.88);
       map.setPaintProperty('rt-depot-sheds', 'fill-opacity', focus ? ['case', ['==', ['get', 'lid'], focus], 0.22, 0.04] : 0.14);
       map.setPaintProperty('rt-rail', 'line-opacity', focus ? 0.22 : (isSat ? 0.65 : 0.55));
       updateEvolutionHud();

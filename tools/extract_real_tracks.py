@@ -219,6 +219,124 @@ def items_to_polylines(items):
     return polylines
 
 
+def _convex_hull_2d(pts):
+    pts_u = sorted(set((float(p[0]), float(p[1])) for p in pts))
+    if len(pts_u) <= 2:
+        return pts_u
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo = []
+    for p in pts_u:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    hi = []
+    for p in reversed(pts_u):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], p) <= 0:
+            hi.pop()
+        hi.append(p)
+    return lo[:-1] + hi[:-1]
+
+
+def _dp_open_2d(pts, tol):
+    if len(pts) <= 2:
+        return list(pts)
+    stack = [(0, len(pts) - 1)]
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    while stack:
+        i0, i1 = stack.pop()
+        ax, ay = pts[i0]
+        bx, by = pts[i1]
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        max_d, idx = -1.0, -1
+        for k in range(i0 + 1, i1):
+            px, py = pts[k]
+            if l2 < 1e-12:
+                d = math.hypot(px - ax, py - ay)
+            else:
+                t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / l2))
+                d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+            if d > max_d:
+                max_d, idx = d, k
+        if max_d > tol and idx != -1:
+            keep[idx] = True
+            stack.append((i0, idx))
+            stack.append((idx, i1))
+    return [pts[i] for i in range(len(pts)) if keep[i]]
+
+
+def straighten_platform_ring_pdf(ring_pdf):
+    """消除位图矢量化/贝塞尔采样导致的锯齿边缘：
+    - 若站台近似矩形（面积填充率 >= 0.84 且各顶点距最小外接矩形 <= 0.34pt ≈ 4.6m），直接规整为 4 顶点精确直线矩形；
+    - 否则（真实弯道站台或异形库房）执行闭合环 Douglas-Peucker (0.08pt ≈ 1.1m) 消除微小锯齿并保留真实弧线。"""
+    pts = list(ring_pdf[:-1]) if (len(ring_pdf) >= 2 and ring_pdf[0] == ring_pdf[-1]) else list(ring_pdf)
+    if len(pts) <= 4:
+        return pts + [pts[0]] if pts else ring_pdf
+    # 多边形面积
+    area = 0.0
+    n = len(pts)
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        area += x1 * y2 - x2 * y1
+    area = abs(area) * 0.5
+    hull = _convex_hull_2d(pts)
+    if len(hull) >= 3 and area > 1e-6:
+        best = None
+        nh = len(hull)
+        for i in range(nh):
+            x1, y1 = hull[i]
+            x2, y2 = hull[(i + 1) % nh]
+            dx, dy = x2 - x1, y2 - y1
+            L = math.hypot(dx, dy)
+            if L < 1e-9:
+                continue
+            ux, uy = dx / L, dy / L
+            vx, vy = -uy, ux
+            us = [p[0] * ux + p[1] * uy for p in hull]
+            vs = [p[0] * vx + p[1] * vy for p in hull]
+            umin, umax, vmin, vmax = min(us), max(us), min(vs), max(vs)
+            oa = (umax - umin) * (vmax - vmin)
+            if best is None or oa < best[0]:
+                best = (oa, ux, uy, vx, vy, umin, umax, vmin, vmax)
+        if best and best[0] > 1e-6:
+            oa, ux, uy, vx, vy, umin, umax, vmin, vmax = best
+            fill_ratio = area / oa
+            max_dev = 0.0
+            for px, py in pts:
+                u = px * ux + py * uy
+                v = px * vx + py * vy
+                dev = min(abs(u - umin), abs(umax - u), abs(v - vmin), abs(vmax - v))
+                if dev > max_dev:
+                    max_dev = dev
+            if fill_ratio >= 0.84 and max_dev <= 0.34:
+                corners = [
+                    (umin * ux + vmin * vx, umin * uy + vmin * vy),
+                    (umax * ux + vmin * vx, umax * uy + vmin * vy),
+                    (umax * ux + vmax * vx, umax * uy + vmax * vy),
+                    (umin * ux + vmax * vx, umin * uy + vmax * vy),
+                ]
+                return corners + [corners[0]]
+    # 真实曲线站台：沿最远两点拆成两段做 Douglas-Peucker，消除微小锯齿
+    best_pair = (0, n // 2)
+    best_d2 = -1.0
+    for i in range(n):
+        for j in range(i + 1, n):
+            d2 = (pts[i][0] - pts[j][0]) ** 2 + (pts[i][1] - pts[j][1]) ** 2
+            if d2 > best_d2:
+                best_d2 = d2
+                best_pair = (i, j)
+    i0, i1 = best_pair
+    arc1 = _dp_open_2d(pts[i0:i1 + 1], 0.08)
+    arc2 = _dp_open_2d(pts[i1:] + pts[:i0 + 1], 0.08)
+    merged = arc1[:-1] + arc2[:-1]
+    if len(merged) < 3:
+        return pts + [pts[0]]
+    return merged + [merged[0]]
+
+
 def simplify_wgs_polyline(coords, tol_m=0.8):
     """Douglas-Peucker 简化（米制平面近似），保留全部道岔与弯道精度同时压缩冗余点。"""
     if len(coords) <= 2:
@@ -383,11 +501,11 @@ def fit_pdf_to_wgs_affine(page, raw_ext):
         "scaleYmPerPt": round(float(math.hypot(coef[1, 0], coef[1, 1]) * COS_SH), 4),
     }
 
-    def pdf_to_wgs(px, py):
+    def pdf_to_wgs(px, py, digits=6):
         mx = coef[0, 0] * px + coef[1, 0] * py + coef[2, 0]
         my = coef[0, 1] * px + coef[1, 1] * py + coef[2, 1]
         lon, lat = merc_to_wgs(mx, my)
-        return [round(lon, 5), round(lat, 5)]
+        return [round(lon, digits), round(lat, digits)]
 
     return pdf_to_wgs, calib_stats, spans
 
@@ -1152,6 +1270,9 @@ def main():
                     continue
                 if lid == "l0038" and 17 <= seg["segIndex"] <= 20:
                     continue
+                # V1.0b PDF 中磁浮线仅绘有 2002 年建成的既有龙阳路—浦东机场段，绝不误匹配到远期西延/T3东延
+                if lid == "l0054" and seg["meta"].get("stage") != "opened":
+                    continue
                 cands.append(seg)
         if not cands:
             return {"openTime": 2020.0, "seqTime": 2020.0, "open": "已开通", "buildTime": 2016.0, "approveTime": 2014.0, "stage": "opened", "label": ""}
@@ -1218,21 +1339,27 @@ def main():
         nonlocal depot_shed_count
         if len(ring_pdf) < 4:
             return
-        ring_wgs = [pdf_to_wgs(px, py) for px, py in ring_pdf]
-        if ring_wgs[0] != ring_wgs[-1]:
-            ring_wgs.append(ring_wgs[0])
-        mid_pt = ring_wgs[len(ring_wgs) // 2]
+        raw_ring_wgs = [pdf_to_wgs(px, py) for px, py in ring_pdf]
+        if raw_ring_wgs[0] != raw_ring_wgs[-1]:
+            raw_ring_wgs.append(raw_ring_wgs[0])
+        mid_pt = raw_ring_wgs[len(raw_ring_wgs) // 2]
         # 2024-07-25 19号线宝山段选线局部调整：铁山路停车场已由铁山路东侧迁至宝杨路以南、铁山路以西，
         # 屏蔽 V1.0b PDF 中已作废的旧东北地块库房与站场方块
         if lid == "l0034" and 121.4545 <= mid_pt[0] <= 121.4640 and 31.3880 <= mid_pt[1] <= 31.3945:
             return
         meta = match_meta(lid, mid_pt, check_deferred=True)
-        area_m2 = polygon_area_m2(ring_wgs)
+        area_m2 = polygon_area_m2(raw_ring_wgs)
         # 旋转无关面积判定：>= 7500 m² 为车辆段/停车场检修库大屋顶，与普通车站站台（~1000-5000 m²）彻底分离，
         # 避免不透明大色块糊盖梅陇基地等车辆段内部股道与道岔。
         is_shed = area_m2 >= 7500.0
         if is_shed:
             depot_shed_count += 1
+            ring_wgs = raw_ring_wgs
+        else:
+            clean_pdf = straighten_platform_ring_pdf(ring_pdf)
+            ring_wgs = [pdf_to_wgs(px, py) for px, py in clean_pdf]
+            if ring_wgs[0] != ring_wgs[-1]:
+                ring_wgs.append(ring_wgs[0])
         pprops = {
             "lid": lid,
             "name": lname,
@@ -1243,6 +1370,10 @@ def main():
             "ot": round(meta["seqTime"], 5),
             "st": meta["stage"],
         }
+        if meta.get("buildTime") is not None:
+            pprops["bt"] = round(float(meta["buildTime"]), 2)
+        if meta.get("approveTime") is not None:
+            pprops["at"] = round(float(meta["approveTime"]), 2)
         if meta.get("deferred") and not is_shed:
             pprops["def"] = 1
             pprops["bt"] = round(float(meta["deferredBuilt"]), 4)
@@ -1404,7 +1535,8 @@ def main():
                         continue
                     if poly[0] != poly[-1]:
                         poly = poly + [poly[0]]
-                    ring_wgs = [pdf_to_wgs(px, py) for px, py in poly]
+                    clean_poly = straighten_platform_ring_pdf(poly)
+                    ring_wgs = [pdf_to_wgs(px, py) for px, py in clean_poly]
                     if ring_wgs[0] != ring_wgs[-1]:
                         ring_wgs.append(ring_wgs[0])
                     if polygon_area_m2(ring_wgs) >= 7500.0:
@@ -1421,6 +1553,8 @@ def main():
                             "kind": "platform",
                             "src": "pdf",
                             "ot": matched_js[1],
+                            "bt": 2009.6,
+                            "at": 2008.5,
                             "st": "opened",
                         },
                     })
@@ -1640,24 +1774,31 @@ def main():
         lcolor = segs_for_line[0]["color"]
         lname = segs_for_line[0]["name"]
         for idx_s, (_, st_name, pt) in enumerate(st_list):
+            if not st_name or not st_name.strip():
+                continue
             # 确认该站点确实落在非远期区段上（距最近的非远期区段 <= 350m）
             best_seg = min(segs_for_line, key=lambda r: pt_to_polyline_dist_m(pt, r["coords"]))
             if pt_to_polyline_dist_m(pt, best_seg["coords"]) > 350.0:
                 continue
-            # 核心防护：凡 V1.0b PDF 已绘制覆盖的既有/在建区段，绝不重复合成悬浮站台框！
-            if is_covered_by_pdf(lid, best_seg["coords"]):
+            # 核心防护：凡 V1.0b PDF 已绘制覆盖的既有运营区段，绝不重复合成悬浮站台框；
+            # 在建/获批区段若 PDF 漏绘单座车站（如浦东3号航站楼、西闸公路、汇丰北路、六团、北翟路、示范区线虹桥2号航站楼），仍按下方 380m 去重后补齐真尺寸站台。
+            if best_seg["meta"]["stage"] == "opened" and is_covered_by_pdf(lid, best_seg["coords"]):
                 continue
-            # 若 PDF 已有 380m 内的站台，跳过不重复生成
+            # 若 PDF 已有 380m 内的站台，跳过不重复生成；水乡客厅跨三线共用同一座地下站，180m 内跨线去重
             has_pdf_plat = False
             for plid, px, py in existing_plat_centers:
-                if dist_m(pt, [px, py]) < 380.0 and (plid == lid or lid in GROUP_MEMBERS.get(plid, ()) or plid in GROUP_MEMBERS.get(lid, ())):
+                dm_p = dist_m(pt, [px, py])
+                if st_name == "水乡客厅" and dm_p < 220.0:
+                    has_pdf_plat = True
+                    break
+                if dm_p < 380.0 and (plid == lid or lid in GROUP_MEMBERS.get(plid, ()) or plid in GROUP_MEMBERS.get(lid, ()) or (lid in ("l0068", "l0069") and plid == "l0067") or (lid == "l0044" and plid == "l0029")):
                     has_pdf_plat = True
                     break
             if has_pdf_plat:
                 continue
             # 将站台中心严格吸附至对应补全轨线上，确保站台紧贴轨道绝不悬空
             _, arc_s, proj_pt, tot_m = project_pt_on_polyline(pt, best_seg["coordsDir"])
-            pt = [round(proj_pt[0], 5), round(proj_pt[1], 5)]
+            pt = [round(proj_pt[0], 6), round(proj_pt[1], 6)]
             # 沿局部线路切线方向构造真实尺寸站台矩形（避免站距过大时弦线方向偏离实际股道）
             tx_acc, ty_acc = 0.0, 0.0
             for seg_item in segs_for_line:
@@ -1701,20 +1842,33 @@ def main():
             _, arc_s, _, tot_m = project_pt_on_polyline(pt, best_seg["coordsDir"])
             u = max(0.0, min(1.0, arc_s / tot_m)) if tot_m > 1e-3 else 0.5
             seq_t = float(best_seg["startTime"]) + u * (float(best_seg["endTime"]) - float(best_seg["startTime"]))
+            fb_bt = best_seg["meta"].get("buildTime")
+            fb_at = best_seg["meta"].get("approveTime")
+            if fb_bt is None and best_seg["meta"]["stage"] in ("opened", "approved"):
+                fb_bt = round(float(best_seg["meta"]["openTime"]) - 4.0, 2)
+            if fb_at is None:
+                base_bt = fb_bt if fb_bt is not None else (float(best_seg["meta"]["openTime"]) - 4.0)
+                fb_at = round(float(base_bt) - 1.5, 2)
+            fb_pprops = {
+                "lid": lid,
+                "name": lname,
+                "stName": st_name,
+                "color": lcolor,
+                "ug": 0,
+                "kind": "platform",
+                "src": "fallback",
+                "ot": round(seq_t, 5),
+                "st": best_seg["meta"]["stage"],
+                "at": round(float(fb_at), 2),
+            }
+            if fb_bt is not None:
+                fb_pprops["bt"] = round(float(fb_bt), 2)
+            if lid in ("l0068", "l0069"):
+                fb_pprops["mainLid"] = "l0067"
             platform_features.append({
                 "type": "Feature",
                 "geometry": {"type": "Polygon", "coordinates": [ring]},
-                "properties": {
-                    "lid": lid,
-                    "name": lname,
-                    "stName": st_name,
-                    "color": lcolor,
-                    "ug": 0,
-                    "kind": "platform",
-                    "src": "fallback",
-                    "ot": round(seq_t, 5),
-                    "st": best_seg["meta"]["stage"],
-                },
+                "properties": fb_pprops,
             })
             existing_plat_centers.append((lid, pt[0], pt[1]))
             fallback_plat_count += 1
