@@ -373,19 +373,30 @@
               'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 13, 1.15, 16, 1.9],
             },
           },
-          // 2. 演化态在建虚线
+          // 2a. 演化态：批复后未开工（透明虚线）
           {
-            id: 'rt-build', type: 'line', source: 'real-tracks',
+            id: 'rt-approved', type: 'line', source: 'real-tracks',
             filter: ['==', ['get', 'lid'], '__none__'],
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
               'line-color': ['get', 'color'],
-              'line-dasharray': [2.2, 1.8],
-              'line-opacity': 0.52,
-              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.4, 13, 2.2, 16, 2.8],
+              'line-dasharray': [2.6, 1.8],
+              'line-opacity': 0.42,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.25, 13, 1.85, 16, 2.3],
             },
           },
-          // 2b. 车辆段/停车场检修库轮廓（置于股道之下、半透明浅色，彻底避免实心色块糊盖梅陇等基地内部股道）
+          // 2b. 演化态：开工建设中（透明实线）
+          {
+            id: 'rt-building', type: 'line', source: 'real-tracks',
+            filter: ['==', ['get', 'lid'], '__none__'],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': ['get', 'color'],
+              'line-opacity': 0.48,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.35, 13, 2.0, 16, 2.5],
+            },
+          },
+          // 2c. 车辆段/停车场检修库轮廓（置于股道之下、半透明浅色，彻底避免实心色块糊盖梅陇等基地内部股道）
           {
             id: 'rt-depot-sheds', type: 'fill', source: 'real-platforms',
             filter: ['==', ['get', 'kind'], 'depot_shed'],
@@ -403,25 +414,46 @@
               'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.7, 15, 1.2],
             },
           },
-          // 3. 规划/近期新线示意段（卫星底图态自动开启白色外描边以增强辨识度）
+          // 3. 规划/近期新线建成态（与既有线一致：地下不透明虚线、地面/高架不透明实线，依次展开）
           {
-            id: 'rt-fb-casing', type: 'line', source: 'real-tracks',
-            filter: ['all', ['==', ['get', 'src'], 'fallback']],
+            id: 'rt-fb-ug-casing', type: 'line', source: 'real-tracks',
+            filter: ['all', ['==', ['get', 'src'], 'fallback'], ['==', ['get', 'ug'], 1]],
             layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
             paint: {
               'line-color': '#ffffff',
               'line-opacity': 0.85,
-              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3.6, 13, 4.8, 16, 5.4],
+              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3.2, 13, 4.2, 16, 4.8],
             },
           },
           {
-            id: 'rt-fb', type: 'line', source: 'real-tracks',
-            filter: ['all', ['==', ['get', 'src'], 'fallback']],
+            id: 'rt-fb-ug', type: 'line', source: 'real-tracks',
+            filter: ['all', ['==', ['get', 'src'], 'fallback'], ['==', ['get', 'ug'], 1]],
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
               'line-color': ['get', 'color'],
-              'line-opacity': 0.88,
-              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2.0, 13, 3.0, 16, 3.4],
+              'line-dasharray': [3.0, 1.6],
+              'line-opacity': 0.94,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.6, 13, 2.3, 16, 2.8],
+            },
+          },
+          {
+            id: 'rt-fb-surf-casing', type: 'line', source: 'real-tracks',
+            filter: ['all', ['==', ['get', 'src'], 'fallback'], ['!=', ['get', 'ug'], 1]],
+            layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' },
+            paint: {
+              'line-color': '#ffffff',
+              'line-opacity': 0.85,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 3.2, 13, 4.2, 16, 4.8],
+            },
+          },
+          {
+            id: 'rt-fb-surf', type: 'line', source: 'real-tracks',
+            filter: ['all', ['==', ['get', 'src'], 'fallback'], ['!=', ['get', 'ug'], 1]],
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': ['get', 'color'],
+              'line-opacity': 0.98,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.7, 13, 2.4, 16, 2.9],
             },
           },
           // 4. 真实地下轨道（默认虚线区分地下隧道；卫星模式启用白色外描边）
@@ -649,9 +681,12 @@
     vis('rt-platforms', S.toggles.plat);
     vis('rt-platforms-outline', S.toggles.plat);
     vis('rt-platforms-def', S.toggles.plat && isEvo);
-    vis('rt-fb', S.toggles.fallback && isEvo);
-    vis('rt-fb-casing', S.toggles.fallback && isEvo && isSat);
-    vis('rt-build', isEvo && S.evo.showBuild);
+    vis('rt-fb-surf', S.toggles.fallback && isEvo);
+    vis('rt-fb-surf-casing', S.toggles.fallback && isEvo && isSat);
+    vis('rt-fb-ug', S.toggles.fallback && isEvo);
+    vis('rt-fb-ug-casing', S.toggles.fallback && isEvo && isSat);
+    vis('rt-approved', isEvo && S.evo.showBuild);
+    vis('rt-building', isEvo && S.evo.showBuild);
     vis('con-depots', !isEvo);
     for (const cid of ['con-iv-halo', 'con-iv-diff', 'con-iv-casing', 'con-iv-main', 'con-tbm']) {
       vis(cid, !isEvo && S.toggles.conIntervals);
@@ -662,6 +697,9 @@
 
     if (map.getLayer('rt-pdf-ug')) {
       map.setPaintProperty('rt-pdf-ug', 'line-dasharray', S.toggles.ugDash ? [3.0, 1.6] : [1, 0]);
+    }
+    if (map.getLayer('rt-fb-ug')) {
+      map.setPaintProperty('rt-fb-ug', 'line-dasharray', S.toggles.ugDash ? [3.0, 1.6] : [1, 0]);
     }
 
     const focusOp = (base) => {
@@ -675,31 +713,48 @@
       const eps = 0.0005;
       const surfF = ['all', ['==', ['get', 'src'], 'pdf'], ['!=', ['get', 'lid'], 'national_rail'], ['==', ['get', 'ug'], 0], ['<=', ['get', 'ot'], y + eps]];
       const ugF = ['all', ['==', ['get', 'src'], 'pdf'], ['!=', ['get', 'lid'], 'national_rail'], ['==', ['get', 'ug'], 1], ['<=', ['get', 'ot'], y + eps]];
-      const fbF = ['all', ['==', ['get', 'src'], 'fallback'], ['<=', ['get', 'ot'], y + eps]];
+      const fbSurfF = ['all', ['==', ['get', 'src'], 'fallback'], ['!=', ['get', 'ug'], 1], ['<=', ['get', 'ot'], y + eps]];
+      const fbUgF = ['all', ['==', ['get', 'src'], 'fallback'], ['==', ['get', 'ug'], 1], ['<=', ['get', 'ot'], y + eps]];
       const platF = ['all', ['!=', ['get', 'kind'], 'depot_shed'], ['<=', ['get', 'ot'], y + eps]];
       const shedF = ['all', ['==', ['get', 'kind'], 'depot_shed'], ['<=', ['get', 'ot'], y + eps]];
       map.setFilter('rt-pdf-surf', surfF);
       map.setFilter('rt-pdf-surf-casing', surfF);
       map.setFilter('rt-pdf-ug', ugF);
       map.setFilter('rt-pdf-ug-casing', ugF);
-      map.setFilter('rt-fb', fbF);
-      map.setFilter('rt-fb-casing', fbF);
+      map.setFilter('rt-fb-surf', fbSurfF);
+      map.setFilter('rt-fb-surf-casing', fbSurfF);
+      map.setFilter('rt-fb-ug', fbUgF);
+      map.setFilter('rt-fb-ug-casing', fbUgF);
       map.setFilter('rt-platforms', platF);
       map.setFilter('rt-platforms-outline', platF);
       map.setFilter('rt-depot-sheds', shedF);
       map.setFilter('rt-depot-sheds-outline', shedF);
       map.setFilter('rt-platforms-def', ['all', ['!=', ['get', 'kind'], 'depot_shed'], ['==', ['get', 'def'], 1], ['<=', ['get', 'bt'], y + eps], ['>', ['get', 'ot'], y + eps]]);
-      map.setFilter('rt-build', ['all',
+      // 批复后未开工：透明虚线（at <= y < bt 且 ot > y）
+      const approvedF = ['all',
         ['!=', ['get', 'lid'], 'national_rail'],
         ['>', ['get', 'ot'], y + eps],
-        ['any',
-          ['all', ['has', 'bt'], ['<=', ['get', 'bt'], y + eps]],
-          ['all', ['has', 'at'], ['<=', ['get', 'at'], y + eps]],
-        ],
-      ]);
+        ['has', 'at'], ['<=', ['get', 'at'], y + eps],
+        ['any', ['!', ['has', 'bt']], ['>', ['get', 'bt'], y + eps]],
+      ];
+      // 开工建设中：透明实线（bt <= y < ot）
+      const buildingF = ['all',
+        ['!=', ['get', 'lid'], 'national_rail'],
+        ['>', ['get', 'ot'], y + eps],
+        ['has', 'bt'], ['<=', ['get', 'bt'], y + eps],
+      ];
+      if (!S.toggles.fallback) {
+        approvedF.push(['==', ['get', 'src'], 'pdf']);
+        buildingF.push(['==', ['get', 'src'], 'pdf']);
+      }
+      map.setFilter('rt-approved', approvedF);
+      map.setFilter('rt-building', buildingF);
       map.setPaintProperty('rt-pdf-surf', 'line-opacity', focusOp(0.98));
       map.setPaintProperty('rt-pdf-ug', 'line-opacity', focusOp(0.94));
-      map.setPaintProperty('rt-fb', 'line-opacity', focusOp(0.88));
+      map.setPaintProperty('rt-fb-surf', 'line-opacity', focusOp(0.98));
+      map.setPaintProperty('rt-fb-ug', 'line-opacity', focusOp(0.94));
+      map.setPaintProperty('rt-approved', 'line-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.56, 0.12] : 0.42);
+      map.setPaintProperty('rt-building', 'line-opacity', focus ? ['case', ['==', ['coalesce', ['get', 'mainLid'], ['get', 'lid']], focus], 0.62, 0.14] : 0.48);
       map.setPaintProperty('rt-platforms', 'fill-opacity', focus ? ['case', ['==', ['get', 'lid'], focus], 0.95, 0.15] : 0.88);
       map.setPaintProperty('rt-depot-sheds', 'fill-opacity', focus ? ['case', ['==', ['get', 'lid'], focus], 0.22, 0.04] : 0.14);
       map.setPaintProperty('rt-rail', 'line-opacity', focus ? 0.22 : (isSat ? 0.65 : 0.55));
@@ -1115,10 +1170,12 @@
         const c = f.geometry && f.geometry.coordinates;
         if (!c || !p || !p.name || p.dimmed) continue;
         if (z < 12.2 && !p.changed && !S.focusLineId) continue;
+        const cleanName = p.name.replace(/（.*?）/g, '');
+        if (conNamesPlaced.has(cleanName)) continue;
         // stPointFC 坐标已通过 dc 投影，直接 project 避免双重 GCJ-02 偏移
         const pt = map.project(c);
         if (pt.x < 10 || pt.x > w - 10 || pt.y < 10 || pt.y > h - 10) continue;
-        const bw = Math.max(36, p.name.length * 11 + 10);
+        const bw = Math.max(36, cleanName.length * 11 + 10);
         const bh = 18;
         let hit = false;
         for (let i = 0; i < placed.length; i++) {
@@ -1127,10 +1184,11 @@
         }
         if (hit) continue;
         placed.push([pt.x, pt.y, bw]);
+        conNamesPlaced.add(cleanName);
         conNamesPlaced.add(p.name);
         const el = document.createElement('div');
         el.className = 'tm-label is-con' + (p.changed ? ' is-changed' : '');
-        el.textContent = p.name;
+        el.textContent = cleanName;
         el.style.left = pt.x.toFixed(1) + 'px';
         el.style.top = pt.y.toFixed(1) + 'px';
         host.appendChild(el);
@@ -1381,7 +1439,7 @@
     map.on('click', (e) => {
       const layers = S.mode === 'construction'
         ? ['con-stations-poly', 'con-stations', 'con-iv-main', 'con-depots', 'rt-pdf-surf', 'rt-pdf-ug']
-        : ['rt-pdf-surf', 'rt-pdf-ug', 'rt-fb'];
+        : ['rt-pdf-surf', 'rt-pdf-ug', 'rt-fb-surf', 'rt-fb-ug', 'rt-building', 'rt-approved'];
       const hits = map.queryRenderedFeatures(e.point, { layers: layers.filter((l) => map.getLayer(l)) });
       if (!hits.length) return;
       const f = hits[0];

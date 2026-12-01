@@ -4043,9 +4043,11 @@
       }
       const rank = V.lineLayerRank(line);
       const isLocal = rank !== 'displayOnly' && rank !== 'hidden';
-      const mainId = S.lineGroups.mainOf.get(line.lineId) || line.lineId;
+      const rawMainId = S.lineGroups.mainOf.get(line.lineId) || line.lineId;
+      // 示范区线三段统一归并至主线排序键：进虹桥段(l0068: 虹桥→芳虹风井)先于主段(l0067: 芳虹风井→前湾公园→水乡客厅)与出省段(l0069)展开
+      const mainId = (line.lineId === 'l0067' || line.lineId === 'l0068' || line.lineId === 'l0069') ? 'l0067' : rawMainId;
       const mainLine = S.linesMap.get(mainId) || line;
-      const branchRank = (line.lineId === mainId) ? 0 : 1;
+      const branchRank = (line.lineId === 'l0068') ? -1 : ((line.lineId === mainId) ? 0 : 1);
       const dash = V.lineDashed(line);
       const segList = line.segments;
       const metas = segList.map((sg) => V.segmentOpenMeta(S.timeline, line.lineId, sg.segIndex, sg.segStatus));

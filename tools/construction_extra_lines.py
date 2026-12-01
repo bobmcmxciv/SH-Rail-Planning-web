@@ -445,22 +445,29 @@ def build_extra_lines(segs, stops_by_idx, get_seg, slice_polyline, point_on_poly
         ],
     })
 
-    # 6) 西塘线（嘉善至西塘市域铁路）—— 严格匹配《西塘-嘉善.kmz》(52 pts)
+    # 6) 西塘线（嘉善至西塘市域铁路）—— 严格匹配《西塘-嘉善.kmz》(52 pts)，北端统一接入长三角原点水乡客厅枢纽（同示范区线 l0067-s09）
+    c_sfq_sx = next(
+        (v["coord"] for (lid, _), v in stops_by_idx.items() if lid == "l0067" and v.get("name") == "水乡客厅"),
+        [120.91259, 31.04247],
+    )  # 示范区线水乡客厅站（三线统一共站枢纽坐标）
     xt_coords, xt_ivs = _align_stations_on_kmz(kmz_tracks["xitang"], [
         {"ref": [120.90783, 30.85123]},  # 嘉善
         {"ref": [120.93211, 30.89401]},  # 中新产业园
         {"ref": [120.93477, 30.91680]},  # 姚庄
         {"ref": [120.91086, 30.95048]},  # 西塘
         {"ref": [120.90487, 30.98086]},  # 祥符荡
-        {"ref": [120.90850, 31.02945]},  # 水乡客厅（KMZ北端省界接示范区线）
+        {"ref": [120.90850, 31.02945]},  # 省界北端（平滑延接至水乡客厅统一站心）
     ])
+    xt_coords[-1] = list(c_sfq_sx)
+    if xt_ivs and xt_ivs[-1]:
+        xt_ivs[-1] = list(xt_ivs[-1]) + [list(c_sfq_sx)]
     xt_meta = [
         ("xt-st1", "嘉善（共站）", "elevated", ["unstarted", "site_prep", "site_prep", "site_prep", "site_prep", "site_prep", "site_prep", "site_prep", "enclosure", "excavation"], "与嘉枫线共站", "2026.08.26沪昆嘉善段拨接完成，移交市域站房施工"),
         ("xt-st2", "中新产业园", "elevated", ["unstarted", "unstarted", "site_prep", "enclosure", "excavation", "backfill", "backfill", "capped", "capped", "fitout"], "SG2/SG3标", "2025.03.31全线征拆清零，高架车站主体结构封顶"),
         ("xt-st3", "姚庄", "elevated", ["unstarted", "unstarted", "site_prep", "enclosure", "excavation", "backfill", "backfill", "backfill", "capped", "fitout"], "SG3标", "2026.02.03姚庄站主体结构封顶（浙段第3座封顶近零碳车站）"),
         ("xt-st4", "西塘", "elevated", ["unstarted", "unstarted", "site_prep", "enclosure", "excavation", "backfill", "capped", "capped", "fitout", "fitout"], "SG4标", "沪苏嘉浙段率先封顶高架车站之一，2026.09.30装饰安装招标"),
         ("xt-st5", "祥符荡（北祥符荡）", "elevated", ["unstarted", "unstarted", "unstarted", "site_prep", "enclosure", "excavation", "backfill", "backfill", "capped", "capped"], "SG5标", "2024.09祥符荡特大桥桩基开工；北侧接省界盾构井"),
-        ("xt-st6", "水乡客厅（衔接示范区线）", "underground", ["unstarted", "unstarted", "unstarted", "site_prep", "enclosure", "enclosure", "excavation", "backfill", "backfill", "capped"], "省界联通段", "沪苏嘉城际三线交汇核心枢纽，对接示范区线与水乡旅游线"),
+        ("xt-st6", "水乡客厅", "underground", ["unstarted", "unstarted", "unstarted", "site_prep", "enclosure", "enclosure", "excavation", "backfill", "backfill", "capped"], "省界联通段", "长三角原点三线共站枢纽（与示范区线、水乡旅游线同一车站）"),
     ]
     extra_lines.append({
         "id": "xitang",
@@ -497,7 +504,7 @@ def build_extra_lines(segs, stops_by_idx, get_seg, slice_polyline, point_on_poly
             _iv10("xt-iv4", "西塘—祥符荡", "西塘", "祥符荡（北祥符荡）", xt_ivs[3], "elevated",
                   ["not_started", "not_started", "not_started", "not_started", "shaft_ready", "boring", "boring", "boring", "boring", "boring"],
                   "SG5标", "2024.09承台与祥符荡特大桥桩基开工，架梁推进"),
-            _iv10("xt-iv5", "祥符荡—水乡客厅（浙沪省界盾构）", "祥符荡（北祥符荡）", "水乡客厅（衔接示范区线）", xt_ivs[4], "twin",
+            _iv10("xt-iv5", "祥符荡—水乡客厅（浙沪省界盾构）", "祥符荡（北祥符荡）", "水乡客厅", xt_ivs[4], "twin",
                   ["not_started", "not_started", "not_started", "not_started", "not_started", "not_started", "shaft_ready", "shaft_ready", "boring", "boring"],
                   "省界联通段", "2026.05.21浙沪省界段双线盾构顺利始发掘进"),
         ],
@@ -767,13 +774,16 @@ def build_extra_lines(segs, stops_by_idx, get_seg, slice_polyline, point_on_poly
         ],
     })
 
-    # 10) 水乡旅游线城际铁路（江苏已开工段：水乡客厅—八坼）—— 严格截取《水乡旅游线.kmz》[0..63]
+    # 10) 水乡旅游线城际铁路（江苏已开工段：水乡客厅—八坼）—— 严格截取《水乡旅游线.kmz》[0..63]，东端统一接入水乡客厅枢纽
     sx_coords, sx_ivs = _align_stations_on_kmz(kmz_tracks["sxly"], [
-        {"ref": [120.91061, 31.03498]},  # 水乡客厅（KMZ东端起点）
+        {"ref": [120.91061, 31.03498]},  # 水乡客厅（KMZ东端起点，平滑衔接至三线统一站心）
         {"ref": [120.85426, 31.05058]},  # 汾湖
         {"ref": [120.79568, 31.06464]},  # 苏州南站
         {"ref": [120.61335, 31.04542]},  # 八坼（江苏已开工段终点，以南浙江未开工段不绘制）
     ])
+    sx_coords[0] = list(c_sfq_sx)
+    if sx_ivs and sx_ivs[0]:
+        sx_ivs[0] = [list(c_sfq_sx)] + list(sx_ivs[0])
     extra_lines.append({
         "id": "sxly_js",
         "name": "水乡旅游线城际铁路（江苏段）",
@@ -796,9 +806,9 @@ def build_extra_lines(segs, stops_by_idx, get_seg, slice_polyline, point_on_poly
         },
         "wikiSummary": "水乡旅游线城际铁路江苏已开工段（水乡客厅—汾湖—苏州南站—八坼），线型严格截取自水乡旅游线.kmz（以南未开工区段不绘制）。",
         "stations": [
-            _st10("sxly-st1", "水乡客厅（衔接示范区线）", sx_coords[0], "underground",
+            _st10("sxly-st1", "水乡客厅", sx_coords[0], "underground",
                   ["unstarted", "unstarted", "unstarted", "site_prep", "enclosure", "enclosure", "excavation", "backfill", "backfill", "capped"],
-                  "省界共用枢纽", "与上海示范区线、西塘线三线同站换乘"),
+                  "省界共用枢纽", "长三角原点三线共站枢纽（与上海示范区线、西塘线同一车站）"),
             _st10("sxly-st2", "汾湖", sx_coords[1], "elevated",
                   ["unstarted", "unstarted", "unstarted", "unstarted", "unstarted", "unstarted", "unstarted", "unstarted", "site_prep", "enclosure"],
                   "SG02/03标", "2026.07.04第二批施工标段中标进场"),
@@ -810,7 +820,7 @@ def build_extra_lines(segs, stops_by_idx, get_seg, slice_polyline, point_on_poly
                   "SG04/05标", "江苏已开工段终点，衔接如通苏湖吴江南向通道"),
         ],
         "intervals": [
-            _iv10("sxly-iv1", "水乡客厅—汾湖", "水乡客厅（衔接示范区线）", "汾湖", sx_ivs[0], "elevated",
+            _iv10("sxly-iv1", "水乡客厅—汾湖", "水乡客厅", "汾湖", sx_ivs[0], "elevated",
                   ["not_started", "not_started", "not_started", "not_started", "not_started", "not_started", "not_started", "not_started", "not_started", "shaft_ready"],
                   "SG02标 中铁大桥局", "2026.07.04中标，高架区间进场筹备"),
             _iv10("sxly-iv2", "汾湖—苏州南站", "汾湖", "苏州南站（预埋已封顶）", sx_ivs[1], "elevated",

@@ -264,7 +264,8 @@
     .leg-sample { width: 26px; height: 6px; flex: none; display: flex; flex-direction: column; justify-content: space-between; }
     .leg-rail { height: 2px; border-radius: 1px; background: #E4002B; }
     .leg-ug { height: 2px; border-top: 2px dashed #007B5F; }
-    .leg-fb { height: 3px; border-radius: 2px; background: #64748B; opacity: 0.72; }
+    .leg-building { height: 2.5px; border-radius: 1.5px; background: #2563EB; opacity: 0.48; }
+    .leg-approved { height: 2px; border-top: 2px dashed #2563EB; opacity: 0.42; }
     .leg-plat { width: 22px; height: 6px; border-radius: 1px; background: #97D700; flex: none; }
     .leg-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--panel-border); }
     .leg-grid[hidden] { display: none; }
@@ -483,19 +484,23 @@
     <div class="leg-body">
       <div class="leg-row">
         <span class="leg-sample"><i class="leg-rail"></i><i class="leg-rail"></i></span>
-        <span>地面/高架双轨与道岔</span>
+        <span>建成开通（地面/高架不透明实线）</span>
       </div>
       <div class="leg-row">
         <span class="leg-sample"><i class="leg-ug"></i><i class="leg-ug"></i></span>
-        <span>地下隧道双轨（虚线表示）</span>
+        <span>建成开通（地下隧道不透明虚线）</span>
+      </div>
+      <div class="leg-row">
+        <span class="leg-sample" style="justify-content:center"><i class="leg-building"></i></span>
+        <span>开工建设中（透明实线）</span>
+      </div>
+      <div class="leg-row">
+        <span class="leg-sample" style="justify-content:center"><i class="leg-approved"></i></span>
+        <span>批复未开工（透明虚线）</span>
       </div>
       <div class="leg-row">
         <span class="leg-plat"></span>
         <span>真实尺寸站台与车辆段库房</span>
-      </div>
-      <div class="leg-row">
-        <span class="leg-sample" style="justify-content:center"><i class="leg-fb"></i></span>
-        <span>规划及近期新线（示意走向）</span>
       </div>
       <div class="leg-grid" id="conLegendGrid" hidden>
         <div class="leg-dot-item"><i class="leg-box" style="background:#FFFFFF"></i>未进场</div>
@@ -541,7 +546,7 @@
       <button type="button" class="dk-btn" id="evoReplay">↺ 重播</button>
       <input type="range" id="evoSlider" class="dk-slider" min="1990" max="2033.6" step="0.05" value="2025.99" aria-label="线路演化年份">
       <button type="button" class="dk-btn" id="evoSpeed">1×</button>
-      <button type="button" class="dk-btn on" id="evoShowBuild">在建虚线</button>
+      <button type="button" class="dk-btn on" id="evoShowBuild">批复/在建态</button>
     </div>
     <div class="dk-eras" id="evoEras">
       <button type="button" class="era-btn" data-t="1993.45">1993 起步</button>

@@ -292,12 +292,39 @@ assert(Array.isArray(realLabels.timelineBatches) && realLabels.timelineBatches.l
 assert(realLabels.timelineBatches[0].lineName === '1号线' && realLabels.timelineBatches[0].openTime < 1994, 'First opening batch must be 1993 Line 1 South matching index.html');
 assert(fs.existsSync(path.join(ROOT, 'docs/trackmap.html')) && fs.existsSync(path.join(ROOT, 'docs/src/trackmap.js')), 'Parallel trackmap.html and src/trackmap.js must exist in docs/');
 
-// A86-A106 QA overhaul regression contracts
+// A86-A106 & A118-A122 QA overhaul regression contracts
 assert(!htmlSrc.includes('class="cycle-link" href="construction.html"'), 'A86: duplicate 在建进度 button must be removed from #cycleBar');
-assert(realLabels.counts.depotSheds >= 70 && realLabels.counts.fallbackPlatforms >= 100, 'A88/A91: depotSheds and fallbackPlatforms must be populated');
+assert(realLabels.counts.depotSheds >= 70 && realLabels.counts.fallbackPlatforms >= 50, 'A88/A91/A118: depotSheds and uncovered fallbackPlatforms must be populated without PDF-covered duplicates');
 assert(realPlats.features.some((f) => f.properties.kind === 'depot_shed'), 'A88: depot_shed polygons must be tagged separately');
 assert(realPlats.features.some((f) => f.properties.src === 'fallback' && f.properties.kind === 'platform'), 'A91: planned/fallback stations must have real-scale platforms');
+// A118: zero phantom opened fallback platforms (no floating 龙阳路 磁浮 / 上海火车站 1号线 / 金山线 fallback rectangles)
+const openedFbPlats = realPlats.features.filter((f) => f.properties.src === 'fallback' && f.properties.st === 'opened');
+assert(openedFbPlats.length === 0, `A118: opened lines must have 0 phantom fallback platforms, found ${openedFbPlats.length}`);
+// A119: 金山线 (l0009) must use real V1.0b PDF railway station platforms (not misplaced fallback boxes)
+const jsPdfPlats = realPlats.features.filter((f) => f.properties.lid === 'l0009' && f.properties.src === 'pdf');
+assert(jsPdfPlats.length >= 14, `A119: 金山线 must extract real V1.0b PDF dual railway platforms, found ${jsPdfPlats.length}`);
 const realTracks = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/net/real_tracks.geojson'), 'utf8'));
+// A120: 100% of non-rail tracks must carry approveTime (at) and trackmap.js must render 3-stage evolution (rt-approved dashed -> rt-building solid -> opaque surf/ug)
+const nonRailTracks = realTracks.features.filter((f) => f.properties.lid !== 'national_rail');
+const missingAtCount = nonRailTracks.filter((f) => f.properties.at === undefined).length;
+assert(missingAtCount === 0, `A120: all non-rail tracks must have approveTime (at), missing ${missingAtCount}`);
+const tmJsSrc = fs.readFileSync(path.join(ROOT, 'docs/src/trackmap.js'), 'utf8');
+assert(tmJsSrc.includes("'rt-approved'") && tmJsSrc.includes("'rt-building'") && tmJsSrc.includes("'rt-fb-ug'") && tmJsSrc.includes("'rt-fb-surf'"), 'A120: trackmap.js must implement 3-stage evolution layers');
+// A121: 示范区线 reveal order must be 虹桥→芳虹风井 (l0068) BEFORE 芳虹风井→前湾公园→水乡客厅 (l0067) BEFORE 省界 (l0069)
+const sfq68 = realLabels.timelineBatches.find((b) => b.key.startsWith('l0068:'));
+const sfq67 = realLabels.timelineBatches.find((b) => b.key.startsWith('l0067:'));
+const sfq69 = realLabels.timelineBatches.find((b) => b.key.startsWith('l0069:'));
+assert(sfq68 && sfq67 && sfq69 && sfq68.slotStart < sfq67.slotStart && sfq67.slotStart < sfq69.slotStart,
+  `A121: 示范区线 must unfold l0068 (${sfq68 && sfq68.slotStart}) -> l0067 (${sfq67 && sfq67.slotStart}) -> l0069 (${sfq69 && sfq69.slotStart})`);
+// A122: all 3 水乡客厅 stations in construction_progress.json must share ONE exact hub coordinate
+const sxkCoords = [];
+for (const ln of conData.lines || []) {
+  for (const st of ln.stations || []) {
+    if (st.name.includes('水乡客厅')) sxkCoords.push(st.coord);
+  }
+}
+assert(sxkCoords.length === 3 && sxkCoords.every((c) => Math.hypot(c[0] - sxkCoords[0][0], c[1] - sxkCoords[0][1]) < 1e-4),
+  `A122: all 3 水乡客厅 stations must share one exact unified hub coordinate, got ${JSON.stringify(sxkCoords)}`);
 const l5PingzhuangTracks = realTracks.features.filter((f) => f.properties.lid === 'l0019' && f.geometry.coordinates[0][1] < 30.914 && f.geometry.coordinates[0][1] >= 30.865);
 assert(l5PingzhuangTracks.length >= 20 && l5PingzhuangTracks.every((f) => f.properties.st === 'opened' && f.properties.ot < 2020), 'A91: Line 5 平庄公路 & depot tracks must be opened (<2020)');
 const plan2 = timeline.keyEvents.find((e) => e.id === 'plan-2');
@@ -331,10 +358,11 @@ assert(nfFallbackPlats.some((f) => {
   return Math.abs(c[0] - stJsb.geometry.coordinates[0]) < 0.003 && Math.abs(c[1] - stJsb.geometry.coordinates[1]) < 0.002;
 }), 'A109: real_platforms.geojson must include a real-scale platform at the relocated 金山北站');
 
-// A110, A114, A115: Refined mainline segments must be dense C2-smooth curves (< 6 deg/vertex)
+// A110, A114, A115, A116: Refined mainline segments must be dense C2-smooth curves (< 6 deg/vertex)
 const smoothChecks = [
   ['l0062', 7], ['l0062', 8], ['l0062', 9], ['l0062', 10], ['l0062', 11],
   ['l0033', 28], ['l0013', 32], ['l0056', 21], ['l0057', 13], ['l0065', 4],
+  ['l0065', 5], ['l0065', 6], ['l0034', 32], ['l0034', 33],
 ];
 for (const [lid, si] of smoothChecks) {
   const segF = linesFC.features.find((f) => f.properties.lineId === lid && f.properties.segIndex === si);
@@ -348,6 +376,31 @@ for (const [lid, si] of smoothChecks) {
     assert(turn < 6.0, `Abrupt kink (${turn.toFixed(2)} deg) on ${lid} seg ${si} idx ${i} at ${JSON.stringify(pts[i])}`);
   }
 }
+
+// A116-A117: NAS CAD选线规划 + 保护区核验回归契约
+const dpHuadong = (conData.depots || []).find((d) => d.id === 'dp-huadong');
+assert(dpHuadong && dpHuadong.coord[1] > 31.324 && dpHuadong.coord[0] < 121.644,
+  `A116: dp-huadong must be relocated to 华东路北/集海路东 (20240311-D.pdf), got ${JSON.stringify(dpHuadong && dpHuadong.coord)}`);
+const dpTieshan = (conData.depots || []).find((d) => d.id === 'dp-tieshan');
+assert(dpTieshan && Math.hypot(dpTieshan.coord[0] - 121.44953, dpTieshan.coord[1] - 31.38254) < 0.001,
+  `A116: dp-tieshan must sit at 20240725.pdf SW B-01 parcel [121.44953, 31.38254], got ${JSON.stringify(dpTieshan && dpTieshan.coord)}`);
+const obsoleteTieshanNe = realPlats.features.filter((f) => {
+  if (f.properties.lid !== 'l0034') return false;
+  const c = f.geometry.coordinates[0][0];
+  return c[0] >= 121.4545 && c[0] <= 121.4640 && c[1] >= 31.3880 && c[1] <= 31.3945;
+});
+assert(obsoleteTieshanNe.length === 0, `A116: obsolete pre-2024 NE 铁山路停车场 sheds must be suppressed, found ${obsoleteTieshanNe.length}`);
+const stDsh65 = stopsFC.features.find((f) => f.properties.sid === 'l0065-s06');
+assert(stDsh65 && Math.hypot(stDsh65.geometry.coordinates[0] - 121.92183, stDsh65.geometry.coordinates[1] - 30.91229) < 0.0005,
+  `A116: 南枫线滴水湖站 must reflect 2024-04-12 2.8km adjustment, got ${JSON.stringify(stDsh65 && stDsh65.geometry.coordinates)}`);
+const stTieshan = stopsFC.features.find((f) => f.properties.sid === 'l0034-s37');
+assert(stTieshan && Math.hypot(stTieshan.geometry.coordinates[0] - 121.45133, stTieshan.geometry.coordinates[1] - 31.38674) < 0.0005,
+  `A116: 19号线铁山路站 must sit on west side of 铁山路 north of 宝杨路, got ${JSON.stringify(stTieshan && stTieshan.geometry.coordinates)}`);
+assert(sxkCoords.every((c) => Math.hypot(c[0] - 120.913052, c[1] - 31.043233) < 0.0005),
+  `A116/A122: 水乡客厅 must be unified at EIA CK44+563 center [120.913052, 31.043233], got ${JSON.stringify(sxkCoords)}`);
+const dpBeizhai = (conData.depots || []).find((d) => d.id === 'dp-beizhai');
+assert(dpBeizhai && Array.isArray(dpBeizhai.leadTrack) && dpBeizhai.leadTrack.some((p) => p[0] > 121.335 && p[1] > 31.239),
+  'A117: dp-beizhai leadTrack must follow 金沙江西路 corridor per 保护区 17.jpg');
 
 console.log('ALL ENHANCEMENT TESTS PASSED!');
 console.log(JSON.stringify({

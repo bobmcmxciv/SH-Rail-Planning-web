@@ -124,19 +124,34 @@ test('Items 1, 7, 8: Complete JCY Weibo archive + chronological event-flow timel
   assert.ok(tl5.entries.some(e => e.weiboId && archive.posts[e.weiboId]), 'reno-5 timeline must link JCY Weibo post');
 });
 
-test('Item 6: JCYChart dynamically wraps ALL text with ZERO ellipsis truncation across all 24 lines', () => {
+test('Item 6: JCYChart strictly matches JCY Weibo format, exact color scale, multi-zone parsing, and zero ellipsis across all 24 lines', () => {
   const jcySource = fs.readFileSync(path.resolve(__dirname, '../src/jcy_chart.js'), 'utf8');
   assert.strictEqual(jcySource.includes("'…'"), false, 'jcy_chart.js must never append ellipsis characters');
   assert.strictEqual(jcySource.includes('"…"'), false, 'jcy_chart.js must never append ellipsis characters');
 
+  // 严格对齐 JCY 微博原图色阶：进场蓝 -> 围护红 -> 开挖黄 -> 回筑橙 -> 封顶绿
+  assert.strictEqual(J.JCY_COLORS.site_prep, '#88CAED');
+  assert.strictEqual(J.JCY_COLORS.enclosure, '#E3002B');
+  assert.strictEqual(J.JCY_COLORS.excavation, '#FBD601');
+  assert.strictEqual(J.JCY_COLORS.backfill, '#ED6F00');
+  assert.strictEqual(J.JCY_COLORS.capped, '#8BC21F');
+
+  // 验证多分区车站解析（如 15号线南延伸望园路 E/D/C/B/A、环城北路 2/1、19号线虹建路 S/M/N）
+  const l15s = data.lines.find(l => l.id === 'line15s');
+  const stWang = l15s.stations.find(s => s.name.includes('望园路'));
+  const zWang = J.parseStationZones(stWang, stWang.history['2026-11'], '2026-11', true);
+  assert.deepStrictEqual(zWang.map(z => z.label), ['E', 'D', 'C', 'B', 'A']);
+
   for (const ln of data.lines) {
     const lay = J.computeLayout(ln, data, '2026-11');
-    assert.strictEqual(lay.W, 2400);
-    assert.ok(lay.H >= 700, `Valid dynamic height on ${ln.id}`);
+    assert.ok(lay.W >= 2800 && lay.W <= 4200, `Widescreen JCY canvas width on ${ln.id}, got ${lay.W}`);
+    assert.ok(lay.H >= 900, `Valid dynamic height on ${ln.id}, got ${lay.H}`);
+    assert.ok(lay.titleStr.includes(' · '), `Title must contain JCY middle dot on ${ln.id}: ${lay.titleStr}`);
     const allTexts = [
+      lay.titleStr,
       ...lay.metaSpecLines,
       ...lay.statusLines,
-      ...lay.rightItems.map(x => x.text),
+      ...lay.notes,
       ...lay.rowInfos.flatMap(r => r.stationLayouts.flatMap(s => [...s.nameLines, ...s.noteLines])),
     ];
     for (const t of allTexts) {
@@ -419,7 +434,7 @@ test('A113: All 15 Shanghai under-construction depots sit in verified 2024-2026 
     'dp-chengjiang':  [121.445, 121.454, 31.080, 31.085],
     'dp-tieshan':     [121.443, 121.452, 31.380, 31.386], // 2024-07-25 relocated SW of 铁山路/宝杨路
     'dp-zhenru':      [121.407, 121.414, 31.256, 31.262], // south of Line 20 (府村路以西/礼泉路以北)
-    'dp-huadong':     [121.641, 121.650, 31.314, 31.321], // 沪府规划〔2024〕131号 华东路以北/集海路以东
+    'dp-huadong':     [121.639, 121.646, 31.323, 31.330], // 沪府规划〔2024〕131号 20240311-D.pdf图7/8 华东路北/集海路东/港建路南/明港路西
     'dp-liuchen':     [121.701, 121.709, 31.152, 31.158], // 南六公路以东/川沙路以西/六陈路以北
     'dp-dongjing':    [121.640, 121.648, 31.292, 31.297],
     'dp-chenjiazhen': [121.844, 121.854, 31.542, 31.551], // NW of 裕安站

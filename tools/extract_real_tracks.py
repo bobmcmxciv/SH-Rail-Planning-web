@@ -876,8 +876,10 @@ def compute_index_timeline_schedule(lines_fc, index_json, timeline):
 
     raw_batches = []
     for lid, seg_list in by_line.items():
-        mid = main_of.get(lid, lid)
-        branch_rank = 0 if lid == mid else 1
+        raw_mid = main_of.get(lid) or lid
+        # 示范区线三段统一归并至主线排序键：进虹桥段(l0068: 虹桥→芳虹风井)先于主段(l0067: 芳虹风井→前湾公园→水乡客厅)与出省段(l0069)展开
+        mid = "l0067" if lid in ("l0067", "l0068", "l0069") else raw_mid
+        branch_rank = -1 if lid == "l0068" else (0 if lid == mid else 1)
         main_name = (line_meta.get(mid) or {}).get("name") or (line_meta.get(lid) or {}).get("name") or lid
         i = 0
         while i < len(seg_list):
@@ -1163,6 +1165,22 @@ def main():
         res = dict(best["meta"])
         res["seqTime"] = seq_t
         res["batchKey"] = best.get("batchKey", "")
+        # 确保所有非国铁轨道均具备完整的批复时间(at)与开工时间(bt)，以支撑「批复后透明虚线 → 开工后透明实线 → 建成后不透明展开」三态演化
+        if res.get("buildTime") is None and res.get("openTime") is not None:
+            for alt in cands:
+                if alt["meta"].get("buildTime") is not None and abs(alt["meta"]["openTime"] - res["openTime"]) < 1.5:
+                    res["buildTime"] = alt["meta"]["buildTime"]
+                    break
+            if res.get("buildTime") is None and res.get("stage") in ("opened", "approved"):
+                res["buildTime"] = round(float(res["openTime"]) - 4.0, 2)
+        if res.get("approveTime") is None and res.get("openTime") is not None:
+            for alt in cands:
+                if alt["meta"].get("approveTime") is not None and abs(alt["meta"]["openTime"] - res["openTime"]) < 1.5:
+                    res["approveTime"] = alt["meta"]["approveTime"]
+                    break
+            if res.get("approveTime") is None:
+                base_bt = res.get("buildTime") if res.get("buildTime") is not None else (float(res["openTime"]) - 4.0)
+                res["approveTime"] = round(float(base_bt) - 1.5, 2)
         # 5号线平庄公路预留站及平庄公路停车场（奉贤新城以南至30.865°N）随5号线南延伸同期建成，
         # 归入已开通（2018-12-30）而非远期南延伸，确保在演化图及现状视图中完整显示。
         if lid == "l0019" and 30.865 <= mid_pt[1] <= 30.916 and res.get("stage") in ("future", "corridor"):
@@ -1204,6 +1222,10 @@ def main():
         if ring_wgs[0] != ring_wgs[-1]:
             ring_wgs.append(ring_wgs[0])
         mid_pt = ring_wgs[len(ring_wgs) // 2]
+        # 2024-07-25 19号线宝山段选线局部调整：铁山路停车场已由铁山路东侧迁至宝杨路以南、铁山路以西，
+        # 屏蔽 V1.0b PDF 中已作废的旧东北地块库房与站场方块
+        if lid == "l0034" and 121.4545 <= mid_pt[0] <= 121.4640 and 31.3880 <= mid_pt[1] <= 31.3945:
+            return
         meta = match_meta(lid, mid_pt, check_deferred=True)
         area_m2 = polygon_area_m2(ring_wgs)
         # 旋转无关面积判定：>= 7500 m² 为车辆段/停车场检修库大屋顶，与普通车站站台（~1000-5000 m²）彻底分离，
@@ -1315,6 +1337,9 @@ def main():
                 sub_chunks = [wgs_simp] if lid == "national_rail" else split_long_polyline_m(wgs_simp, 450.0)
                 for chunk in sub_chunks:
                     mid = chunk[len(chunk) // 2]
+                    # 2024-07-25 19号线宝山段选线局部调整：屏蔽 V1.0b PDF 中已迁址作废的旧东北地块铁山路停车场股道与出入段线
+                    if lid == "l0034" and 121.4530 <= mid[0] <= 121.4645 and 31.3872 <= mid[1] <= 31.3955:
+                        continue
                     meta = match_meta(lid, mid)
                     props = {
                         "lid": lid,
@@ -1341,6 +1366,8 @@ def main():
                     })
 
         # D. 真实尺寸单色站台多边形（排除画板外杂质、白色遮罩、极小点状铆钉及 16 号线微小高架墩）
+        # 同时提取 V1.0b PDF 中金山铁路沿线真实黑色国铁站台（莘庄、春申、新桥、车墩、叶榭、亭林、金山园区、金山卫），
+        # 彻底替代原先错位的 fallback 合成站台框。
         elif tp == "f" and d.get("fill") and not d.get("color"):
             r = d.get("rect")
             if not r or r.x0 < 0 or r.y0 < 0 or r.x1 > page_w or r.y1 > page_h:
@@ -1350,7 +1377,54 @@ def main():
                 continue
             hx = rgb_hex(d.get("fill"))
             info = COLOR_TO_LINE.get(hx)
-            if not info or info[0] == "national_rail":
+            if not info:
+                continue
+            if info[0] == "national_rail":
+                # 仅提取金山铁路真实站台（V1.0b PDF 中以纯黑色多边形绘制在金山铁路正线两侧）
+                cx_w, cy_w = pdf_to_wgs((r.x0 + r.x1) * 0.5, (r.y0 + r.y1) * 0.5)
+                js_stations = (
+                    ("莘庄", 121.3804, 31.1110, 2025.01),
+                    ("春申", 121.3502, 31.0809, 2012.775),
+                    ("新桥", 121.3194, 31.0609, 2012.790),
+                    ("车墩", 121.3166, 31.0070, 2012.812),
+                    ("叶榭", 121.3254, 30.9417, 2012.838),
+                    ("亭林", 121.3545, 30.8964, 2012.855),
+                    ("金山园区", 121.3642, 30.8310, 2012.880),
+                    ("金山卫", 121.3580, 30.7287, 2012.918),
+                )
+                matched_js = None
+                for jname, jlon, jlat, jot in js_stations:
+                    if dist_m([cx_w, cy_w], [jlon, jlat]) <= 360.0:
+                        matched_js = (jname, jot)
+                        break
+                if not matched_js:
+                    continue
+                for poly in items_to_polylines(d.get("items")):
+                    if len(poly) < 3:
+                        continue
+                    if poly[0] != poly[-1]:
+                        poly = poly + [poly[0]]
+                    ring_wgs = [pdf_to_wgs(px, py) for px, py in poly]
+                    if ring_wgs[0] != ring_wgs[-1]:
+                        ring_wgs.append(ring_wgs[0])
+                    if polygon_area_m2(ring_wgs) >= 7500.0:
+                        continue
+                    platform_features.append({
+                        "type": "Feature",
+                        "geometry": {"type": "Polygon", "coordinates": [ring_wgs]},
+                        "properties": {
+                            "lid": "l0009",
+                            "name": "金山线",
+                            "stName": matched_js[0],
+                            "color": "#A68728",
+                            "ug": 0,
+                            "kind": "platform",
+                            "src": "pdf",
+                            "ot": matched_js[1],
+                            "st": "opened",
+                        },
+                    })
+                    raw_pdf_plats_by_lid["l0009"].append(ring_wgs)
                 continue
             lid, lname, lcolor, _ = info
             for poly in items_to_polylines(d.get("items")):
@@ -1405,6 +1479,8 @@ def main():
                 })
                 fallback_gap_count += 1
 
+    # 规划/未绘段地下/地面属性：市区地下地铁及地下接驳线为 ug=1（建成后呈不透明虚线），高架市域走廊为 ug=0（建成后呈不透明实线）
+    FALLBACK_UG_LINES = {"l0012", "l0013", "l0016", "l0028", "l0029", "l0034", "l0035", "l0036", "l0038", "l0044", "l0051"}
     fallback_future_count = 0
     for seg in confirmed_fallback_segs:
         lid = seg["lineId"]
@@ -1413,30 +1489,100 @@ def main():
         if is_covered_by_pdf(lid, seg["coords"]):
             continue
         meta = seg["meta"]
-        props = {
-            "lid": lid,
-            "name": seg["name"],
-            "color": seg["color"],
-            "kind": "suburban" if seg["layer"] == "市域线" else "metro",
-            "src": "fallback",
-            "ug": 0,
-            "ot": round(seg["startTime"], 5),
-            "st": meta["stage"],
-            "od": meta.get("open", ""),
-            "lbl": meta.get("label", ""),
-        }
-        if meta.get("buildTime") is not None:
-            props["bt"] = round(float(meta["buildTime"]), 2)
-        if meta.get("approveTime") is not None:
-            props["at"] = round(float(meta["approveTime"]), 2)
+        coords_dir = seg.get("coordsDir") or seg["coords"]
+        fb_ug = 1 if lid in FALLBACK_UG_LINES else 0
+        # 细分并按弧长插值 ot，使未绘段在建成态也能和既有线一样按不透明实线/虚线依次展开
+        chunks = split_long_polyline_m(coords_dir, 550.0)
+        tot_m = polyline_len_m(coords_dir)
+        st_t = float(seg["startTime"])
+        ed_t = float(seg["endTime"])
+        acc_m = 0.0
+        for ch in chunks:
+            ch_len = polyline_len_m(ch)
+            mid_m = acc_m + ch_len * 0.5
+            acc_m += ch_len
+            u = max(0.0, min(1.0, mid_m / tot_m)) if tot_m > 1e-3 else 0.5
+            ch_ot = st_t + u * (ed_t - st_t)
+            props = {
+                "lid": lid,
+                "name": seg["name"],
+                "color": seg["color"],
+                "kind": "suburban" if seg["layer"] == "市域线" else "metro",
+                "src": "fallback",
+                "ug": fb_ug,
+                "ot": round(ch_ot, 5),
+                "st": meta["stage"],
+                "od": meta.get("open", ""),
+                "lbl": meta.get("label", ""),
+            }
+            bt_val = meta.get("buildTime")
+            at_val = meta.get("approveTime")
+            if bt_val is not None:
+                props["bt"] = round(float(bt_val), 2)
+            if at_val is not None:
+                props["at"] = round(float(at_val), 2)
+            track_features.append({
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": ch},
+                "properties": props,
+            })
+            fallback_future_count += 1
+
+    # 2a2. 2024-07-25 19号线宝山段选线局部调整：补充铁山路停车场新址（宝杨路以南、铁山路以西B-01地块）及铁山路站南侧区间双线出入段线
+    tieshan_lead_ctrl = [
+        [121.45406, 31.38352], [121.45362, 31.38372], [121.45315, 31.38391],
+        [121.45257, 31.38393], [121.45195, 31.38397], [121.45145, 31.38382],
+        [121.45098, 31.38356], [121.45013, 31.38308], [121.44953, 31.38254],
+    ]
+    # 生成左右并行双轨出入段线（间隔 ~14m）
+    for side_sign in (-1.0, 1.0):
+        off_pts = []
+        for k, p in enumerate(tieshan_lead_ctrl):
+            p_prev = tieshan_lead_ctrl[max(0, k - 1)]
+            p_next = tieshan_lead_ctrl[min(len(tieshan_lead_ctrl) - 1, k + 1)]
+            dx = (p_next[0] - p_prev[0]) * M_PER_DEG_LON
+            dy = (p_next[1] - p_prev[1]) * M_PER_DEG_LAT
+            nrm = math.hypot(dx, dy) or 1.0
+            nx, ny = -dy / nrm, dx / nrm
+            off_pts.append([round(p[0] + side_sign * 7.0 * nx / M_PER_DEG_LON, 5), round(p[1] + side_sign * 7.0 * ny / M_PER_DEG_LAT, 5)])
         track_features.append({
             "type": "Feature",
-            "geometry": {"type": "LineString", "coordinates": seg["coords"]},
-            "properties": props,
+            "geometry": {"type": "LineString", "coordinates": off_pts},
+            "properties": {
+                "lid": "l0034",
+                "name": "19号线",
+                "color": "#F5986E",
+                "kind": "metro",
+                "src": "pdf",
+                "ug": 1,
+                "ot": 2030.55,
+                "st": "approved",
+                "bt": 2024.58,
+                "at": 2023.32,
+                "od": "预计2030-12",
+                "lbl": "19号线铁山路停车场出入段线（2024.07选线新址）",
+            },
         })
-        fallback_future_count += 1
+    # 新址铁山路停车场库房轮廓（约 520m × 175m，位于宝杨路南、铁山路西B-01地块，沿SW-NE走向）
+    tieshan_shed = make_oriented_box_ring([121.44953, 31.38254], 0.824, 0.567, 520.0, 175.0)
+    platform_features.append({
+        "type": "Feature",
+        "geometry": {"type": "Polygon", "coordinates": [tieshan_shed]},
+        "properties": {
+            "lid": "l0034",
+            "name": "19号线",
+            "stName": "铁山路停车场",
+            "color": "#F5986E",
+            "ug": 1,
+            "kind": "depot_shed",
+            "src": "pdf",
+            "ot": 2030.55,
+            "st": "approved",
+        },
+    })
+    depot_shed_count += 1
 
-    # 2b. 为所有非远期补全线路/延伸段车站合成沿轨道切线方向的真实尺寸站台与站名标注（PDF 已绘站台处不重复生成）
+    # 2b. 仅对 PDF 未覆盖的补全线路/延伸段合成沿轨道切线方向的站台多边形，彻底杜绝 PDF 既有线（如 1号线上海火车站、磁浮龙阳路、金山线等）产生莫名悬浮站台框
     existing_plat_centers = []
     for pf in platform_features:
         if pf["properties"].get("kind") == "depot_shed":
@@ -1460,6 +1606,9 @@ def main():
     fallback_plat_count = 0
     synth_fallback_labels = []
     for lid, st_list in stops_by_lid.items():
+        # 金山线与磁浮线已全部采用 V1.0b PDF 真实站台，绝不生成合成站台
+        if lid in ("l0009", "l0054"):
+            continue
         segs_for_line = [s for s in all_timeline_segs_by_line.get(lid, []) if s["meta"]["stage"] in ("opened", "approved", "near_term")]
         if not segs_for_line:
             continue
@@ -1472,14 +1621,20 @@ def main():
             best_seg = min(segs_for_line, key=lambda r: pt_to_polyline_dist_m(pt, r["coords"]))
             if pt_to_polyline_dist_m(pt, best_seg["coords"]) > 350.0:
                 continue
-            # 若 PDF 已有 260m 内的站台，跳过不重复生成
+            # 核心防护：凡 V1.0b PDF 已绘制覆盖的既有/在建区段，绝不重复合成悬浮站台框！
+            if is_covered_by_pdf(lid, best_seg["coords"]):
+                continue
+            # 若 PDF 已有 380m 内的站台，跳过不重复生成
             has_pdf_plat = False
             for plid, px, py in existing_plat_centers:
-                if dist_m(pt, [px, py]) < 260.0 and (plid == lid or lid in GROUP_MEMBERS.get(plid, ()) or plid in GROUP_MEMBERS.get(lid, ())):
+                if dist_m(pt, [px, py]) < 380.0 and (plid == lid or lid in GROUP_MEMBERS.get(plid, ()) or plid in GROUP_MEMBERS.get(lid, ())):
                     has_pdf_plat = True
                     break
             if has_pdf_plat:
                 continue
+            # 将站台中心严格吸附至对应补全轨线上，确保站台紧贴轨道绝不悬空
+            _, arc_s, proj_pt, tot_m = project_pt_on_polyline(pt, best_seg["coordsDir"])
+            pt = [round(proj_pt[0], 5), round(proj_pt[1], 5)]
             # 沿局部线路切线方向构造真实尺寸站台矩形（避免站距过大时弦线方向偏离实际股道）
             tx_acc, ty_acc = 0.0, 0.0
             for seg_item in segs_for_line:
@@ -1558,6 +1713,7 @@ def main():
         return 2.2 <= size <= 5.2
 
     raw_labels = []
+    single_rail = []
     for t, sx, sy, sz in raw_spans:
         if not is_station_label(t, sz):
             continue
@@ -1565,7 +1721,37 @@ def main():
         if not (120.7 <= lon <= 122.2 and 30.6 <= lat <= 31.9):
             continue
         kind = "rail" if sz >= 4.2 else ("tram" if sz < 2.75 else "metro")
-        raw_labels.append({"name": t, "lon": lon, "lat": lat, "kind": kind})
+        if kind == "rail" and len(t) == 1:
+            single_rail.append({"name": t, "lon": lon, "lat": lat, "kind": "rail"})
+        else:
+            raw_labels.append({"name": t, "lon": lon, "lat": lat, "kind": kind})
+
+    # 合并 V1.0b PDF 中横向间距排版的双字国铁站名（如“上 海”“春 申”“新 桥”“车 墩”“叶 榭”“亭 林”“莘 庄”）
+    single_rail.sort(key=lambda x: (round(x["lat"], 3), x["lon"]))
+    used_sr = set()
+    for i, a in enumerate(single_rail):
+        if i in used_sr:
+            continue
+        best_j, best_dlon = None, 999.0
+        for j, b in enumerate(single_rail):
+            if j == i or j in used_sr:
+                continue
+            dlon = b["lon"] - a["lon"]
+            dlat = abs(b["lat"] - a["lat"])
+            if 0.0004 <= dlon <= 0.0045 and dlat <= 0.0006 and dlon < best_dlon:
+                best_j, best_dlon = j, dlon
+        if best_j is not None:
+            b = single_rail[best_j]
+            used_sr.add(i)
+            used_sr.add(best_j)
+            raw_labels.append({
+                "name": a["name"] + b["name"],
+                "lon": round((a["lon"] + b["lon"]) * 0.5, 5),
+                "lat": round((a["lat"] + b["lat"]) * 0.5, 5),
+                "kind": "rail",
+            })
+        else:
+            raw_labels.append(a)
 
     # 同名近距去重（保留地铁优先于有轨/国铁）并绑定与 index.html 一致的开通时刻 + 历史更名
     kind_prio = {"metro": 0, "rail": 1, "tram": 2}

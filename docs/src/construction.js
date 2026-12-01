@@ -744,13 +744,44 @@
           'is-reno' + (p.changed ? ' is-changed' : ''),
           10.2, 'reno');
       }
+      const seenStationKeys = new Map();
       for (const f of S.geo.stationsFC.features) {
         const p = f.properties;
+        const cleanName = p.name.replace(/（.*?）/g, '');
         const isHi = (S.focusLineId && S.focusLineId === p.lineId) || S.selectedLineIds.has(p.lineId);
         const minZ = isHi ? (p.isShaft ? 11.2 : 9.2) : (p.isShaft ? 12.6 : 11.2);
-        addNode('st:' + p.id, f.geometry.coordinates, p.name.replace(/（.*?）/g, ''),
+        const coord = f.geometry.coordinates;
+        // 同一物理枢纽站（如水乡客厅三线共站）去重，仅保留优先级最高的唯一站名标签
+        let dupOf = null;
+        const prevList = seenStationKeys.get(cleanName);
+        if (prevList) {
+          for (const prev of prevList) {
+            const dLon = (coord[0] - prev.lon) * 95500;
+            const dLat = (coord[1] - prev.lat) * 111000;
+            if (Math.hypot(dLon, dLat) < 420) {
+              dupOf = prev;
+              break;
+            }
+          }
+        }
+        if (dupOf) {
+          if (minZ < dupOf.minZoom) dupOf.minZoom = minZ;
+          if (!p.dimmed && dupOf.cls.includes('is-dim')) {
+            dupOf.cls = dupOf.cls.replace(' is-dim', '');
+            dupOf.el.className = 'c-label ' + dupOf.cls;
+          }
+          if (p.changed && !dupOf.cls.includes('is-changed')) {
+            dupOf.cls += ' is-changed';
+            dupOf.el.className = 'c-label ' + dupOf.cls;
+          }
+          continue;
+        }
+        addNode('st:' + p.id, coord, cleanName,
           (p.isShaft ? 'is-shaft' : '') + (p.dimmed ? ' is-dim' : '') + (p.changed ? ' is-changed' : ''),
           minZ, 'station');
+        const created = S.labelNodes[S.labelNodes.length - 1];
+        if (!prevList) seenStationKeys.set(cleanName, [created]);
+        else prevList.push(created);
       }
       for (const f of (S.geo.tbmHeadsFC && S.geo.tbmHeadsFC.features) || []) {
         const p = f.properties;
@@ -1882,9 +1913,9 @@
     const layout = window.JCYChart.renderLineChart(canvas, ln, S.data, S.chartSnapId, {
       highlightDiff: S.chartDiff,
     });
-    const titlePrefix = ln.category === '环沪城际' ? '长三角 ' : '上海 ';
-    $('chartModalTitle').textContent = `${titlePrefix}${ln.name}建设进度图（${S.chartSnapId}）`;
-    $('chartModalMeta').textContent = `画布尺寸：${layout.W} × ${layout.H} px，${layout.rowInfos.length} 行布局，关联基地 ${layout.relDepots.length} 座，零省略完整排版高清 JPG`;
+    const chartTitle = window.JCYChart.formatJCYTitle ? window.JCYChart.formatJCYTitle(ln) : `${ln.category === '环沪城际' ? '长三角 · ' : '上海 · '}${ln.name}建设进度图`;
+    $('chartModalTitle').textContent = `${chartTitle}（${S.chartSnapId}）`;
+    $('chartModalMeta').textContent = `画布尺寸：${layout.W} × ${layout.H} px，${layout.rowInfos.length} 行布局，关联基地 ${layout.relDepots.length} 座，严格对齐 @J_C_Y114 微博格式`;
     $('btnChartDiff').classList.toggle('diff-on', S.chartDiff);
 
     const wrap = $('chartModalSnaps');
