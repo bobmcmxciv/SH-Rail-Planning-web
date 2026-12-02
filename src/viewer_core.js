@@ -100,10 +100,13 @@
   // 前缀匹配）。站圈/药丸/省界/白罩/底图不在内——点车站无操作（demo 裁定不变）。
   const LINE_HIT_LAYER_IDS = ['lines', 'lines-dash', 'lines-displayonly', 'focus-copy', 'focus-copy-dash'];
   const LINE_HIT_LAYER_PREFIXES = ['arrow-fade-', 'conn-blend-', 'conn-fade-'];
-  // 标签只按 zoom 门槛分级，**不设标签总数上限**。组/换乘标签含出闸换乘成员，z≥10 渐显；
-  // 普通单线站 z≥11 渐显，同屏数量由渲染层视口裁剪约束。
-  const LABEL_ZOOM_GROUP = 10.5;// 换乘组及出闸换乘标签最低 zoom（2026-11-28 降半级）
-  const LABEL_ZOOM_STOP = 11.5; // 普通单线站标签最低 zoom（2026-11-28 降半级）
+  // 标签只按 zoom 门槛分级，**不设标签总数上限**。桌面端换乘组/出闸换乘 z≥10.5 渐显，
+  // 普通单线站 z≥11.5 渐显；移动端再往下 1.5 级（换乘 z≥12.0、普通站 z≥13.0），同屏数量由视口裁剪约束。
+  const LABEL_ZOOM_GROUP = 10.5;// 桌面端换乘组及出闸换乘标签最低 zoom（2026-11-28 降半级）
+  const LABEL_ZOOM_STOP = 11.5; // 桌面端普通单线站标签最低 zoom（2026-11-28 降半级）
+  const MOBILE_LABEL_ZOOM_OFFSET = 1.5;
+  const MOBILE_LABEL_ZOOM_GROUP = LABEL_ZOOM_GROUP + MOBILE_LABEL_ZOOM_OFFSET; // 12.0（2026-12-02 移动端再降 1.5 级）
+  const MOBILE_LABEL_ZOOM_STOP = LABEL_ZOOM_STOP + MOBILE_LABEL_ZOOM_OFFSET;   // 13.0（2026-12-02 移动端再降 1.5 级）
 
   // 尺寸随缩放等比变化（2026-11-22 用户两次裁定：初次线性缩小案被推翻，改「等比缩＋向上封顶」）：
   // z≥SIZE_ZOOM_HOLD 各尺寸维持基准值（拉近不再变粗——封顶）；z<11 按 2^(z−11) 持续等比缩小
@@ -148,8 +151,12 @@
     return Number.isFinite(width) && width > 0 && width < MOBILE_BREAKPOINT;
   }
   // 站名标签移动端整体放大一档的乘数（复用 labelScale 机制：zf = labelScale(zoom) × 本乘数；
-  // 12px→15px、13px→16.25px）。桌面端不乘（桌面回归零改动）。
+  // 12px→15px、13px→16.25px）。桌面端不乘；移动端高亮全线（focusActive=true）时亦不乘，
+  // 改用桌面端小字号以便将整条线的所有站名完整清晰展示出来。
   const MOBILE_LABEL_SCALE = 1.25;
+  function effectiveLabelScale(zoom, isMobile, focusActive) {
+    return labelScale(zoom) * (isMobile && !focusActive ? MOBILE_LABEL_SCALE : 1);
+  }
   // bottom sheet 两档标准高度（px，2026-11-28 真机反馈改版：大档[默认]＋收起，半屏/全屏
   // 退役；同日二轮 75%→80%＝五分之四屏）：hidden＝只露把手（把手条高度，胶水层 CSS 常量
   // 同值）；expanded＝视口五分之四（四舍五入）。viewportH/handleH 非法输入返回 null（调用方兜底）。
@@ -1767,13 +1774,15 @@
   }
 
   // ---------- 标签分级（zoom 门槛层；上层优先级见 visibleLabels） ----------
-  // 换乘组/出闸换乘标签 z≥10 渐显；普通单线站 z≥11 渐显。标签的 group/groupType
-  // 来自结构关系字段，不依赖站名文字；不设总数上限，视口裁剪由渲染层处理。
-  // 2026-11-22 删 cap 入参与 LABEL_CAP（见常量区注）：数据量再大也不砍普通站名。
-  function filterLabels(labels, zoom) {
+  // 桌面端换乘组/出闸换乘标签 z≥10.5、普通单线站 z≥11.5；移动端（opts.isMobile=true）
+  // 门槛再往下 1.5 级：换乘 z≥12.0、普通单线站 z≥13.0。不设总数上限，视口裁剪由渲染层处理。
+  function filterLabels(labels, zoom, opts = null) {
     const arr = Array.isArray(labels) ? labels : [];
-    if (zoom >= LABEL_ZOOM_STOP) return arr;
-    if (zoom >= LABEL_ZOOM_GROUP) return arr.filter((l) => l && (l.group || l.groupType));
+    const o = opts || {};
+    const zGroup = Number.isFinite(o.groupZoom) ? o.groupZoom : (o.isMobile ? MOBILE_LABEL_ZOOM_GROUP : LABEL_ZOOM_GROUP);
+    const zStop = Number.isFinite(o.stopZoom) ? o.stopZoom : (o.isMobile ? MOBILE_LABEL_ZOOM_STOP : LABEL_ZOOM_STOP);
+    if (zoom >= zStop) return arr;
+    if (zoom >= zGroup) return arr.filter((l) => l && (l.group || l.groupType));
     return [];
   }
 
@@ -1854,7 +1863,8 @@
     // 二者并传时聚焦在前已 return，此处仅在无聚焦时到达（防御序：对齐优先级注释）。
     if (stationKey) return arr.filter((l) => String(l.key) === stationKey && labelNotHidden(l));
     return filterLabels(arr.filter((l) => labelNotHidden(l)
-      && (labelDisplayOnly(l) || (stopMatches(l) === null ? labelShownUnderDim(l, dimSet) : stopMatches(l)))), zoom);
+      && (labelDisplayOnly(l) || (stopMatches(l) === null ? labelShownUnderDim(l, dimSet) : stopMatches(l)))), zoom,
+      { isMobile: !!st.isMobile });
   }
 
   // ---------- 调光纯逻辑（2026-11-22 改版：分期四档＋聚焦双模式，任一条件调光即调光） ----------
@@ -3065,7 +3075,8 @@
     DIM_OPACITY, SEG_STATUS_RANK, DEFAULT_LINE_COLOR, GROUP_TYPE_ZH, ROLE_ZH, SEG_STATUS_ZH,
     PHASE_CYCLE, PHASE_LABEL_ZH, HIDDEN_LIST_LAYERS, DISPLAY_ONLY_LAYERS, DASHED_LAYERS,
     LABEL_ZOOM_GROUP, LABEL_ZOOM_STOP,
-    SIZE_ZOOM_MIN, SIZE_ZOOM_HOLD, SIZE_SCALE_EXP, labelScale,
+    MOBILE_LABEL_ZOOM_OFFSET, MOBILE_LABEL_ZOOM_GROUP, MOBILE_LABEL_ZOOM_STOP,
+    SIZE_ZOOM_MIN, SIZE_ZOOM_HOLD, SIZE_SCALE_EXP, labelScale, effectiveLabelScale,
     MOBILE_BREAKPOINT, viewportIsMobile, MOBILE_LABEL_SCALE, sheetSnapHeights, nearestSheetSnap,
     mobileCameraPadding,
     HIT_BUFFER_MOBILE, hitQueryBox,

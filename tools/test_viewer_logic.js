@@ -773,6 +773,35 @@ ok(V.viewportIsMobile(NaN) === false && V.viewportIsMobile(null) === false && V.
 ok(V.MOBILE_LABEL_SCALE === 1.25, '标签移动端乘数＝1.25（12px→15px、13px→16.25px「放大一档」）');
 ok(Math.abs(V.labelScale(11) * V.MOBILE_LABEL_SCALE - 1.25) < 1e-12, 'z≥11 移动端标签有效缩放＝1.25');
 ok(Math.abs(V.labelScale(9) * V.MOBILE_LABEL_SCALE - 0.3125) < 1e-12, 'z=9 移动端＝0.25×1.25（缩放与放大叠乘不封顶）');
+ok(V.MOBILE_LABEL_ZOOM_OFFSET === 1.5 && V.MOBILE_LABEL_ZOOM_GROUP === 12 && V.MOBILE_LABEL_ZOOM_STOP === 13,
+  '移动端站名门槛比桌面端再降 1.5 级：换乘组 12.0、普通站 13.0（桌面 10.5/11.5 不变）');
+ok(Math.abs(V.effectiveLabelScale(11, false, false) - 1) < 1e-12, '桌面端常规标签缩放＝1');
+ok(Math.abs(V.effectiveLabelScale(11, false, true) - 1) < 1e-12, '桌面端高亮全线标签缩放＝1');
+ok(Math.abs(V.effectiveLabelScale(11, true, false) - 1.25) < 1e-12, '移动端常规标签缩放＝1.25');
+ok(Math.abs(V.effectiveLabelScale(11, true, true) - 1) < 1e-12, '移动端高亮全线改用桌面端小字号（缩放＝1，不乘 1.25）');
+ok(Math.abs(V.effectiveLabelScale(10, true, true) - 0.5) < 1e-12, '移动端高亮全线低 zoom 仍走桌面等比缩放（z10＝0.5）');
+{
+  const mobLabels = [
+    { key: 'g1', group: true, groupType: 'same-station', lineIds: ['la', 'lb'] },
+    { key: 'o1', group: false, groupType: 'out-of-station', lineIds: ['la'] },
+    { key: 's1', group: false, groupType: null, lineIds: ['la'] },
+    { key: 's2', group: false, groupType: null, lineIds: ['lb'] },
+  ];
+  eq(V.visibleLabels(mobLabels, 11.99, { isMobile: true }).map((l) => l.key), [],
+    '移动端 z<12.0 总览不显站名');
+  eq(V.visibleLabels(mobLabels, 12.0, { isMobile: true }).map((l) => l.key).sort(), ['g1', 'o1'],
+    '移动端 z=12.0 仅显换乘站/出闸换乘站');
+  eq(V.visibleLabels(mobLabels, 12.99, { isMobile: true }).map((l) => l.key).sort(), ['g1', 'o1'],
+    '移动端 z=12.99 普通站仍隐藏');
+  eq(V.visibleLabels(mobLabels, 13.0, { isMobile: true }).map((l) => l.key).sort(), ['g1', 'o1', 's1', 's2'],
+    '移动端 z=13.0 换乘站与普通站全显');
+  eq(V.visibleLabels(mobLabels, 10.5, { isMobile: false }).map((l) => l.key).sort(), ['g1', 'o1'],
+    '桌面端 z=10.5 维持换乘站显现');
+  eq(V.visibleLabels(mobLabels, 11.5, { isMobile: false }).map((l) => l.key).sort(), ['g1', 'o1', 's1', 's2'],
+    '桌面端 z=11.5 维持普通站显现');
+  eq(V.visibleLabels(mobLabels, 10, { isMobile: true, focus: 'la' }).map((l) => l.key).sort(), ['g1', 'o1', 's1'],
+    '移动端高亮全线无视 zoom 门槛完整显示聚焦线所有站名');
+}
 // 两档（2026-11-28 真机反馈改版：大档[默认]＋收起；半屏/全屏退役；把手高 30→44；
 // 同日二轮 75%→80%＝五分之四屏）
 eq(V.sheetSnapHeights(844, 44), { hidden: 44, expanded: 675 }, 'sheetSnapHeights：两档标准高（expanded＝round(vh×4/5)，844→675）');

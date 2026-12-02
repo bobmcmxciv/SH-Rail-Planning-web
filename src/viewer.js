@@ -3775,9 +3775,10 @@
     // 「期次匹配∨他省」预过滤承担，dim 集在此只作兜底（他省纯单元另有 displayOnlyIds
     // 放行）。聚焦/车站态不看 dimmedSet（visibleLabels 优先级在前两分支 return），传
     // S.dimmed 照旧；总览态 S.dimmed 为空。
+    const isMob = isMobileViewport();
     const items = V.visibleLabels(labels, map.getZoom(),
       { hideAll: !S.namesOn, dimmedSet: S.phaseActive ? displayOnlyLineIds() : S.dimmed, focus: S.focus, focusMembers, stationKey, phase: S.phase,
-        displayOnlyIds: S.phaseActive ? displayOnlyLineIds() : [] });
+        displayOnlyIds: S.phaseActive ? displayOnlyLineIds() : [], isMobile: isMob });
     // 时间轴播放时：当前正在逐站绘制/停顿展示的这一条线，其已抵达车站的站名强制逐个显现；
     // 若正在执行车站更名特写动画，也强制纳入主更名站与伴随旧站标签
     if (S.tl.active && S.namesOn) {
@@ -3811,68 +3812,20 @@
       }
     }
     const w = wrap.clientWidth, h = wrap.clientHeight, M = 60;   // 视口外裁剪边距
-    const isMob = isMobileViewport();
-    const zf = V.labelScale(map.getZoom()) * (isMob ? V.MOBILE_LABEL_SCALE : 1);
+    // 站名文字随画布等比缩放（z≥11 恒 1、z<11 按 2^(z−11)）；
+    // 移动端常规浏览乘 MOBILE_LABEL_SCALE=1.25；高亮全线（S.focus!=null）时改用桌面端小字号
+    //（不乘 1.25），且不做包围盒裁剪，让高亮全线的所有站名完整清晰展示出来；桌面端零改动。
+    const zf = V.effectiveLabelScale(map.getZoom(), isMob, S.focus != null);
     const zfTxt = zf !== 1 ? ' scale(' + zf.toFixed(3) + ')' : '';
-    // 按优先级做 2D 包围盒防叠避让（移动端高密度站名彻底杜绝文字堆叠，放大后逐级显现）
-    const estTextPx = (str, fs) => {
-      let units = 0;
-      for (let ci = 0; ci < str.length; ci++) {
-        units += str.charCodeAt(ci) > 255 ? 1.04 : 0.62;
-      }
-      return Math.max(fs * 2.0, units * fs + 8);
-    };
-    const candidates = [];
+    const seen = new Set();
     for (const it of items) {
       let xy;
-      // 标签定位过 S.dispCoord（显示侧变换：gaode 下与瓦片同帧；S.dispLabels 本身恒 WGS84）
+      // 标签定位过 S.dispCoord（显示侧变换；S.dispLabels 本身恒 WGS84）
       try { xy = map.project(S.dispCoord(it.lon, it.lat)); } catch (e) { continue; }
       if (!xy) continue;
       if (xy.x < -M || xy.y < -M || xy.x > w + M || xy.y > h + M) continue;
-      const isRenameTarget = Boolean(ra && (it.key === ra.key || (ra.extraOldKey && it.key === ra.extraOldKey)));
-      const isSelectedStation = Boolean(stationKey && it.key === stationKey);
-      const isTlAct = Boolean(S.tl.active && it.tlActive);
-      const lineCnt = Array.isArray(it.lineIds) ? it.lineIds.length : 1;
-      let prio = 1000;
-      if (isRenameTarget) prio = 10000;
-      else if (isSelectedStation) prio = 9000;
-      else if (isTlAct) prio = 8000 + Math.min(15, lineCnt) * 40 + (it.group ? 100 : 0);
-      else if (it.group) prio = 5000 + Math.min(20, lineCnt) * 100;
-      else if (S.focus) prio = 2500;
-      const txt = (S.tl.active && it.displayName != null) ? it.displayName : (it.name || '');
-      candidates.push({ it, xy, txt, prio, force: isRenameTarget || isSelectedStation });
-    }
-    candidates.sort((a, b) => (b.prio - a.prio) || (a.it.key < b.it.key ? -1 : a.it.key > b.it.key ? 1 : 0));
-
-    const padX = isMob ? 7 : 4;
-    const padY = isMob ? 6 : 3;
-    const placedBoxes = []; // [x0, y0, x1, y1]
-    const seen = new Set();
-    for (const cand of candidates) {
-      const { it, xy, txt, force } = cand;
-      const baseFs = it.group ? 13 : 12;
-      const fs = Math.max(7, baseFs * zf);
-      const bw = estTextPx(txt, fs);
-      const bh = fs * 1.32 + 4;
-      // translate(-50%, -140%) with transform-origin: 50% 140% places box above anchor xy.y
-      const x0 = xy.x - bw * 0.5 - padX;
-      const x1 = xy.x + bw * 0.5 + padX;
-      const y1 = xy.y - bh * 0.36 + padY;
-      const y0 = y1 - bh - padY * 2;
-      if (!force) {
-        let hit = false;
-        for (let pi = 0; pi < placedBoxes.length; pi++) {
-          const b = placedBoxes[pi];
-          if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) {
-            hit = true;
-            break;
-          }
-        }
-        if (hit) continue;
-      }
-      placedBoxes.push([x0, y0, x1, y1]);
       seen.add(it.key);
-      let dispTxt = txt;
+      let dispTxt = (S.tl.active && it.displayName != null) ? it.displayName : (it.name || '');
       let animOp = null;
       let animDy = 0;
       let animScale = 1;

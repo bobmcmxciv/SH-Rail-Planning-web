@@ -12,9 +12,9 @@
   <meta name="theme-color" content="#ffffff">
   <!-- 新 UI（2026-11-26 实装，源＝零散/新UI-demo/ 定稿 demo；同日二轮全面去蓝改黑白灰；
        真素材：favicon/初始页/右上 logo＝assets/logo.svg） -->
-  <link rel="icon" href="assets/favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
-  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="icon" href="assets/favicon.ico?v=20261202c" sizes="any">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=20261202c">
   <meta property="og:type" content="website">
   <meta property="og:title" content="上海市城市轨道交通远期线网规划示意图">
   <meta property="og:description" content="上海轨道交通 1990—2038 全周期线网演进、线路走向、设站换乘与在建进度交互地图（既有 956.0 km / 远景 69 线）。">
@@ -121,8 +121,8 @@
       #panel .pview { background: rgba(248, 249, 251, 0.97); }
     }
 
-    /* ---------- HTML 中文标签叠加层（高于经纬读数尺，避免边缘刻度压住站名） ---------- */
-    #labelLayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+    /* ---------- HTML 中文标签叠加层（沿旧实现；opacity 渐隐渐显属高亮渐变一环） ---------- */
+    #labelLayer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
     /* --safe-* 四变量＝env() 桥（2026-11-28 iOS 安全区适配）：viewer.js 读 computed
        值得像素偏移，读数尺刻度/读数自视口物理边缘内缩到安全区边缘（无刘海设备＝0px
        与原行为逐位一致；SVG 不能用 padding 避让——padding 不改 SVG 内部坐标系） */
@@ -132,17 +132,14 @@
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-left: env(safe-area-inset-left, 0px);
     }
-    #coordinateRuler { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: hidden; }
-    #coordinateRuler text {
-      fill: #374151; font-family: var(--font-stack); font-size: 11px; font-variant-numeric: tabular-nums;
-      paint-order: stroke; stroke: rgba(255, 255, 255, 0.92); stroke-width: 3px; stroke-linejoin: round;
-    }
+    #coordinateRuler { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; overflow: hidden; }
+    #coordinateRuler text { fill: #6b7280; font-family: var(--font-stack); font-size: 11px; font-variant-numeric: tabular-nums; }
     .map-label {
       position: absolute; left: 0; top: 0; z-index: 0;
-      font-size: 12px; line-height: 1.2; color: #000; font-weight: 500;
+      font-size: 12px; line-height: 1.2; color: #000;
       white-space: nowrap; pointer-events: none; will-change: transform;
       transform-origin: 50% 140%;
-      transition: opacity .18s ease;   /* 分期/聚焦/避让站名显隐渐变 */
+      transition: opacity .25s ease;   /* 分期/聚焦站名显隐渐变（原 visibility 硬切改 opacity） */
     }
     /* 双层堆叠外描边（2026-11-28 根治老旧浏览器「只见白边不见黑字」）：
        根因：Chromium <123、旧 Safari、微信 X5/UC/QQ/国产安卓 WebView 因 SVG 早已支持
@@ -155,9 +152,8 @@
       content: attr(data-text);
       position: absolute; left: 0; top: 0; z-index: -1;
       color: #fff;
-      -webkit-text-stroke: 3.6px #fff;
+      -webkit-text-stroke: 3px #fff;
       -webkit-text-fill-color: #fff;
-      text-shadow: 0 0 3px rgba(255, 255, 255, 0.95);
       pointer-events: none;
     }
     .map-label.is-group {
@@ -165,7 +161,7 @@
       font-size: 13px; color: #000;
     }
     .map-label.is-group::before {
-      -webkit-text-stroke: 3.8px #fff;
+      -webkit-text-stroke: 3.25px #fff;
     }
     .map-label.is-tl-active {
       font-weight: 600; z-index: 3;
@@ -1469,8 +1465,8 @@
        正式发布：python -X utf8 tools/publish.py 生成 docs/ 快照（含 net/，GitHub Pages 项目页相对路径不破）。 -->
   <script src="assets/vendor/maplibre-gl.js"></script>
   <script src="assets/vendor/pmtiles.js"></script>
-  <script src="src/pmtiles_basemap.js?v=20261202b"></script>
-  <script src="src/viewer_core.js?v=20261202b"></script>
-  <script src="src/viewer.js?v=20261202b"></script>
+  <script src="src/pmtiles_basemap.js?v=20261202c"></script>
+  <script src="src/viewer_core.js?v=20261202c"></script>
+  <script src="src/viewer.js?v=20261202c"></script>
 </body>
 </html>
