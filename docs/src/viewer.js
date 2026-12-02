@@ -2431,7 +2431,7 @@
     if (stEl) stEl.textContent = String(S.phaseActive ? net.active.stations : net.total.stations);
     if (lnEl) lnEl.textContent = String(S.phaseActive ? net.active.lines : net.total.lines);
     const prefix = S.phaseActive ? (PHASE_CYCLE_LABEL[S.phaseCycle] || '') : '';
-    if (stLbl) stLbl.textContent = prefix ? (prefix + '车站') : '实体车站';
+    if (stLbl) stLbl.textContent = prefix ? (prefix + '车站') : '车站';
     if (lnLbl) lnLbl.textContent = prefix ? (prefix + '线路') : '线路';
     const mil = net.mileage;
     if (kmEl && mil) {
@@ -2443,7 +2443,7 @@
         kmEl.textContent = V.formatKm(mil.active);
         if (kmUnit) kmUnit.textContent = 'km';
         if (kmLbl) {
-          kmLbl.textContent = !S.phaseActive ? '已通/近期里程'
+          kmLbl.textContent = !S.phaseActive ? '运营及近期里程'
             : (S.phaseCycle === 'existing' ? '既有里程' : '在建/近期里程');
         }
       }

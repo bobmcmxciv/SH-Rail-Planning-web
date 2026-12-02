@@ -1277,7 +1277,7 @@
           nm.textContent = r.name;
           const bg = document.createElement('span');
           bg.className = 'lr-badge ' + (r.hasPdf ? 'is-pdf' : 'is-fb');
-          bg.textContent = r.hasPdf ? '真实配线' : '规划示意';
+          bg.textContent = r.hasPdf ? '详图配线' : '规划示意';
           const meta = document.createElement('span');
           meta.className = 'lr-meta';
           meta.textContent = Number.isFinite(r.officialKm) ? (V.formatKm(r.officialKm) + 'km') : (r.firstOpen || '');
