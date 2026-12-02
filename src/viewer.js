@@ -413,7 +413,7 @@
   // 收在 VIEWER_CORE.parseNetIndex（单测覆盖）。lineinfo.md（线路手填介绍）同回退链
   //（2026-11-23 增）：缺失＝静默无信息节。
   const NET_BASES = ['net', 'build/net'];   // 正式版数据回退链（发布 docs/ 有 net/；本地预览走 build/net）
-  const NET_VER = '?v=20261202e';
+  const NET_VER = '?v=20261202f';
   async function fetchNetFiles() {
     let lastErr = null;
     for (const base of NET_BASES) {

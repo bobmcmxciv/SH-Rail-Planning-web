@@ -443,8 +443,20 @@ const hasLxmPlat = realPlats.features.some((f) => {
 });
 assert(hasLxmPlat, 'A124: 10号线老西门 (V1.0b PDF fs platform) must be recovered in real_platforms.geojson');
 const stMagLy = stopsFC.features.find((f) => f.properties.sid === 'l0054-s08');
-assert(stMagLy && Math.abs(stMagLy.geometry.coordinates[0] - 121.551785) < 0.0002 && Math.abs(stMagLy.geometry.coordinates[1] - 31.204341) < 0.0002,
-  'A141: 磁浮龙阳路 must align on the 7-2-18 vertical stem [121.551785, 31.204341] (no U-hook)');
+const stL2Ly = stopsFC.features.find((f) => f.properties.sid === 'l0016-s19');
+const stL7Ly = stopsFC.features.find((f) => f.properties.sid === 'l0021-s32');
+const stL16Ly = stopsFC.features.find((f) => f.properties.sid === 'l0031-s01');
+const stL18Ly = stopsFC.features.find((f) => f.properties.sid === 'l0033-s12');
+assert(stL7Ly && stL2Ly && stMagLy && stL16Ly && stL18Ly
+  && Math.abs(stL7Ly.geometry.coordinates[0] - 121.55353) < 0.0001
+  && Math.abs(stL2Ly.geometry.coordinates[0] - 121.55353) < 0.0001
+  && Math.abs(stMagLy.geometry.coordinates[0] - 121.55353) < 0.0001
+  && Math.abs(stL16Ly.geometry.coordinates[0] - 121.55353) < 0.0001
+  && stL7Ly.geometry.coordinates[1] > stL2Ly.geometry.coordinates[1] + 0.0004
+  && stL2Ly.geometry.coordinates[1] > stMagLy.geometry.coordinates[1] + 0.00035
+  && stMagLy.geometry.coordinates[1] > stL16Ly.geometry.coordinates[1] + 0.0005
+  && Math.abs(stL18Ly.geometry.coordinates[1] - stL16Ly.geometry.coordinates[1]) < 0.00005,
+  'A142: 龙阳路 7/2/磁浮/16号线 must stack vertically at real station halls lon=121.55353 (N->S), with 18号线 aligned horizontally at lat=31.20415');
 // A141: Straight transfer pills at 上海南站, 世纪大道, 上海科技馆, 浦东3号航站楼, 上海东站 & Maglev north of Line 16 east of 龙阳路
 {
   const maxPerpM = (gid, sidA, sidB) => {
@@ -468,6 +480,20 @@ assert(stMagLy && Math.abs(stMagLy.geometry.coordinates[0] - 121.551785) < 0.000
   assert(maxPerpM('g0082', 'l0016-s17', 'l0033-s13') < 1.0, 'A141: 上海科技馆 (g0082) all 4 stops collinear (<1m)');
   assert(maxPerpM('g0090', 'l0036-s02', 'l0016-s31') < 1.0, 'A141: 浦东3号航站楼 (g0090) all 5 stops collinear (<1m)');
   assert(maxPerpM('g0091', 'l0050-s12', 'l0016-s32') < 1.0, 'A141: 上海东站 (g0091) all 6 stops collinear (<1m)');
+  // A143: 虹桥2号航站楼 (g0078) 4 western suburban stops + 10号线 collinear along Line 10
+  {
+    const a = stopsFC.features.find((f) => f.properties.sid === 'l0054-s01').geometry.coordinates;
+    const b = stopsFC.features.find((f) => f.properties.sid === 'l0025-s35').geometry.coordinates;
+    const cosLat = Math.cos(a[1] * Math.PI / 180);
+    const toM = (p) => [(p[0] - a[0]) * 111320 * cosLat, (p[1] - a[1]) * 110540];
+    const B = toM(b);
+    const len = Math.hypot(B[0], B[1]);
+    for (const sid of ['l0054-s01', 'l0011-s01', 'l0068-s01', 'l0056-s15', 'l0025-s35']) {
+      const P = toM(stopsFC.features.find((f) => f.properties.sid === sid).geometry.coordinates);
+      const perp = Math.abs(P[0] * B[1] - P[1] * B[0]) / len;
+      assert(perp < 1.0, `A143: 虹桥2号航站楼 ${sid} must align on Line 10 axis (<1m), got ${perp.toFixed(2)}m`);
+    }
+  }
   // Maglev seg 3 stays strictly north of Line 16 seg 0 from lon 121.554..121.572
   const mSeg3 = linesFC.features.find((f) => f.properties.lineId === 'l0054' && f.properties.segIndex === 3).geometry.coordinates;
   const l16Seg0 = linesFC.features.find((f) => f.properties.lineId === 'l0031' && f.properties.segIndex === 0).geometry.coordinates;
