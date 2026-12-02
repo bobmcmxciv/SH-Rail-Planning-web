@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>上海轨道交通在建与改造进度图</title>
-  <meta name="description" content="基于 @J_C_Y114 微博进度简报与维基百科整理的上海地铁及市域铁路在建进度、单双线区间、车辆基地、车辆采购及既有线改造地图可视化。">
+  <meta name="description" content="基于 @J_C_Y114 微博简报与公开资料整理的上海及环沪轨交在建进度地图，包含车站、盾构区间、车辆基地、车辆采购与既有线改造。">
   <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg?v=20261202d">
@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/guidao-touch-icon.png">
   <meta property="og:type" content="website">
   <meta property="og:title" content="上海轨道交通在建与改造进度图">
-  <meta property="og:description" content="上海地铁及市域铁路在建施工进度、盾构区间、车辆基地与既有线改造交互可视化地图。">
+  <meta property="og:description" content="上海及环沪轨道交通在建施工进度、盾构区间、车辆基地与既有线改造地图。">
   <meta property="og:image" content="assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="assets/vendor/maplibre-gl.css">
@@ -832,11 +832,11 @@
 
   <aside id="panel" class="glass">
     <div class="p-head">
-      <a class="p-back" href="index.html">← 规划图</a>
-      <a class="p-back" href="trackmap.html">真实路轨</a>
+      <a class="p-back" href="index.html">← 规划开通图</a>
+      <a class="p-back" href="trackmap.html">路轨配置图</a>
       <div class="p-title-wrap">
         <div class="p-title">上海轨交在建与改造进度</div>
-        <div class="p-sub" id="dataCutoffLabel">数据截至 2026-11-28（@J_C_Y114 微博为准）</div>
+        <div class="p-sub" id="dataCutoffLabel">数据更新至 2026-11-28（整理自 @J_C_Y114 微博等公开信息）</div>
       </div>
     </div>
 
@@ -858,10 +858,10 @@
     </div>
 
     <div id="selBar" hidden>
-      <span class="sel-count" id="selCountText">已选 0 条分线演进</span>
-      <button type="button" class="sel-btn primary" id="btnSelPlay" title="从已选线路最早开工日期开始播放演进">▶ 从开工演进</button>
+      <span class="sel-count" id="selCountText">已选 0 条线路</span>
+      <button type="button" class="sel-btn primary" id="btnSelPlay" title="从已选线路最早开工日期开始播放">▶ 播放所选线路</button>
       <button type="button" class="sel-btn" id="btnSelFit" title="缩放到已选线路范围">定位</button>
-      <button type="button" class="sel-btn" id="btnSelClear" title="取消全部勾选，恢复全网视图">清空</button>
+      <button type="button" class="sel-btn" id="btnSelClear" title="取消已选线路，显示全网">清空</button>
     </div>
 
     <div id="tabContent"></div>
@@ -875,18 +875,18 @@
         <button type="button" class="lt-btn on" data-layer="existing">既有线灰底</button>
       </div>
       <div class="foot-row">
-        <button type="button" class="foot-btn" id="btnBasemap">底图：白板</button>
+        <button type="button" class="foot-btn" id="btnBasemap" title="点击切换底图">无底图</button>
         <button type="button" class="foot-btn" id="btnResetView">全网视野</button>
-        <button type="button" class="foot-btn" id="btnWeiboArchive">微博归档</button>
-        <button type="button" class="foot-btn" id="btnSources" title="查看数据来源与口径说明">数据口径</button>
+        <button type="button" class="foot-btn" id="btnWeiboArchive">微博存档</button>
+        <button type="button" class="foot-btn" id="btnSources" title="查看数据来源与说明">数据说明</button>
       </div>
     </div>
   </aside>
 
   <button id="panelToggleBtn" class="glass" type="button" title="收起/展开左侧面板">‹</button>
 
-  <!-- 顶端当前在建里程统计与线路关键节点看板 -->
-  <section id="topHud" class="glass" aria-label="在建里程与线路关键节点看板">
+  <!-- 顶端当前在建里程统计与近期节点 -->
+  <section id="topHud" class="glass" aria-label="在建里程与关键节点">
     <div class="hud-top">
       <span class="hud-scope" id="hudScope">全网在建</span>
       <div class="hud-km-main">
@@ -898,20 +898,20 @@
         <span class="hud-cat-pill is-sh" id="hudShPill">上海市内 <b id="hudShKm">—</b>km</span>
         <span class="hud-cat-pill is-out" id="hudOutPill">市外 <b id="hudOutKm">—</b>km</span>
       </div>
-      <span class="hud-tbm-pill" id="hudTbmPill" title="当前正在掘进的盾构条数">
+      <span class="hud-tbm-pill" id="hudTbmPill" title="当前正在掘进的盾构区间数">
         <span class="hud-tbm-dot" aria-hidden="true"></span>
-        <span>盾构掘进 <b id="hudTbmCount">—</b> 条</span>
+        <span>盾构掘进 <b id="hudTbmCount">—</b> 段</span>
       </span>
-      <button type="button" class="hud-toggle" id="btnHudToggle" title="展开/收起关键节点条">节点 ▾</button>
+      <button type="button" class="hud-toggle" id="btnHudToggle" title="展开/收起近期进展节点">节点 ▾</button>
     </div>
     <div class="hud-cats" id="hudCats"></div>
     <div class="hud-ms-wrap" id="hudMilestones"></div>
   </section>
 
-  <!-- 右上角 J_C_Y114 风格图例 -->
+  <!-- 右上角图例 -->
   <section id="legendCard" class="glass" aria-label="建设进度图例">
     <div class="leg-head" id="legendToggle">
-      <span>图例（@J_C_Y114 标准色阶）</span>
+      <span>图例</span>
       <span id="legendArrow">▾</span>
     </div>
     <div class="leg-body">
@@ -930,10 +930,10 @@
         </div>
       </div>
       <div class="leg-sec">
-        <div class="leg-sec-title">区间制式（区分单线/双线）</div>
+        <div class="leg-sec-title">区间形式</div>
         <div class="leg-line-row">
           <span class="leg-twin"><i style="background:#84CC16"></i><i style="background:#FACC15"></i></span>
-          <span>单洞单线（双平行轨，独立着色）</span>
+          <span>单洞单线（双隧道分别显示进度）</span>
         </div>
         <div class="leg-line-row">
           <span class="leg-sbd"></span>
@@ -949,7 +949,7 @@
         </div>
       </div>
       <div class="leg-sec">
-        <div class="leg-sec-title">区间盾构/铺轨色阶与实时机头</div>
+        <div class="leg-sec-title">区间进度与盾构位置</div>
         <div class="leg-grid">
           <div class="leg-item"><i class="leg-box" style="background:#FFFFFF"></i>未始发</div>
           <div class="leg-item"><i class="leg-box" style="background:#93C5FD"></i>下井</div>
@@ -984,24 +984,24 @@
   <!-- 聚焦线路横向进度条（复刻 J_C_Y114 线性进度图并双向联动地图） -->
   <section id="stripDrawer" class="glass" hidden></section>
 
-  <!-- 底部连续事件时间线演进与盾构动态推进控制台 -->
-  <section id="snapDock" class="glass" aria-label="施工事件时间线演进控制台">
+  <!-- 底部施工进度时间轴 -->
+  <section id="snapDock" class="glass" aria-label="施工进度时间轴">
     <div class="sd-top">
       <div class="sd-actions">
         <button type="button" class="sd-act-btn" id="btnPlaySnaps">▶ 播放演进</button>
-        <button type="button" class="sd-act-btn" id="btnDailyMode" title="开启或关闭按天推进模式（1天/秒逐日推进）">按天推进</button>
-        <button type="button" class="sd-act-btn" id="btnPlaySpeed" title="切换演进速度（按天 1天/秒、3天/秒、慢速 7天/秒、标准 15天/秒、中速 30天/秒、快速 60天/秒）">慢速 7天/秒</button>
-        <button type="button" class="sd-act-btn" id="btnPrevEvent" title="跳至上一工程事件">◀ 事件</button>
-        <button type="button" class="sd-act-btn" id="btnNextEvent" title="跳至下一工程事件">事件 ▶</button>
-        <button type="button" class="sd-act-btn" id="btnPrevDay" title="回退1天（亦可用键盘 ← 键）">-1天</button>
+        <button type="button" class="sd-act-btn" id="btnDailyMode" title="按天播放（每秒推进 1 天）">按天播放</button>
+        <button type="button" class="sd-act-btn" id="btnPlaySpeed" title="切换播放速度（1天/秒至60天/秒）">慢速 7天/秒</button>
+        <button type="button" class="sd-act-btn" id="btnPrevEvent" title="跳至上一条记录">◀ 上一条</button>
+        <button type="button" class="sd-act-btn" id="btnNextEvent" title="跳至下一条记录">下一条 ▶</button>
+        <button type="button" class="sd-act-btn" id="btnPrevDay" title="回退 1 天（键盘 ←）">-1天</button>
         <span class="sd-date-badge" id="curDateBadge">2026.11.28</span>
-        <button type="button" class="sd-act-btn" id="btnNextDay" title="前进1天（亦可用键盘 → 键）">+1天</button>
-        <button type="button" class="sd-act-btn" id="btnDiffToggle" title="高亮显示较上一期快照有进展的车站与区间，其余工点自动淡化">高亮变化</button>
+        <button type="button" class="sd-act-btn" id="btnNextDay" title="前进 1 天（键盘 →）">+1天</button>
+        <button type="button" class="sd-act-btn" id="btnDiffToggle" title="高亮较上一期有新进展的车站和区间">高亮变化</button>
       </div>
       <div class="sd-kpis" id="kpiBar"></div>
     </div>
     <div class="sd-slider-row">
-      <input type="range" id="timeSlider" min="730" max="2523" step="1" value="2523" aria-label="施工时间线日期滑块">
+      <input type="range" id="timeSlider" min="730" max="2523" step="1" value="2523" aria-label="施工进度日期滑块">
       <div class="sd-year-ticks" id="yearTicks"></div>
     </div>
     <div class="sd-ticker" id="eventTicker"></div>
@@ -1011,11 +1011,11 @@
     </div>
   </section>
 
-  <!-- @J_C_Y114 全量微博归档浏览与检索弹窗 -->
+  <!-- @J_C_Y114 历史微博存档浏览与检索弹窗 -->
   <div id="weiboModal" hidden>
     <div class="wb-modal-box">
       <div class="modal-head">
-        <h2>@J_C_Y114 全量微博归档（2019–2026）</h2>
+        <h2>@J_C_Y114 历史微博存档（2019–2026）</h2>
         <button type="button" class="str-close" id="btnCloseWeibo">关闭 ✕</button>
       </div>
       <div class="wb-search-row">
@@ -1026,42 +1026,42 @@
     </div>
   </div>
 
-  <!-- 数据来源与 JCY/维基冲突裁决弹窗 -->
+  <!-- 数据来源与说明弹窗 -->
   <div id="sourceModal" hidden>
     <div class="modal-box">
       <div class="modal-head">
-        <h2>数据来源与口径说明</h2>
+        <h2>数据来源与说明</h2>
         <button type="button" class="str-close" id="btnCloseSources">关闭 ✕</button>
       </div>
       <div id="sourceModalBody"></div>
     </div>
   </div>
 
-  <!-- JCY 风格分线建设进度信息图预览与高清 JPG 导出弹窗 -->
+  <!-- 分线建设进度图预览与导出弹窗 -->
   <div id="chartModal" hidden>
     <div class="chart-modal-box">
       <div class="cm-head">
-        <div class="cm-title" id="chartModalTitle">建设进度信息图</div>
+        <div class="cm-title" id="chartModalTitle">建设进度图</div>
         <div class="cm-snaps" id="chartModalSnaps"></div>
         <button type="button" class="cm-btn" id="btnChartDiff">标注本期变化</button>
-        <button type="button" class="cm-btn primary" id="btnExportJpg">⬇ 导出高清 JPG</button>
+        <button type="button" class="cm-btn primary" id="btnExportJpg">⬇ 导出图片</button>
         <button type="button" class="cm-btn" id="btnCloseChart">关闭 ✕</button>
       </div>
       <div class="cm-canvas-wrap">
         <canvas id="jcyChartCanvas"></canvas>
       </div>
       <div class="cm-foot">
-        <span id="chartModalMeta">超宽横幅纯白底高清 JPEG（94% 画质，严格对齐 @J_C_Y114 格式）</span>
-        <span>数据源：@J_C_Y114 微博（权威）+ 维基百科补充</span>
+        <span id="chartModalMeta">白底高清长图，支持直接保存分享</span>
+        <span>参考来源：@J_C_Y114 微博、维基百科</span>
       </div>
     </div>
   </div>
 
   <script src="assets/vendor/maplibre-gl.js"></script>
   <script src="assets/vendor/pmtiles.js"></script>
-  <script src="src/pmtiles_basemap.js?v=20261202b"></script>
-  <script src="src/construction_core.js?v=20261202a"></script>
-  <script src="src/jcy_chart.js?v=20261202a"></script>
-  <script src="src/construction.js?v=20261202a"></script>
+  <script src="src/pmtiles_basemap.js?v=20261202g"></script>
+  <script src="src/construction_core.js?v=20261202g"></script>
+  <script src="src/jcy_chart.js?v=20261202g"></script>
+  <script src="src/construction.js?v=20261202g"></script>
 </body>
 </html>

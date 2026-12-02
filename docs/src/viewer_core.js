@@ -2364,15 +2364,15 @@
   }
 
   // ---------- 显示文案（中文仅此层，结构字段不受影响） ----------
-  const UNNAMED_STOP_ZH = '（未命名站）';
+  const UNNAMED_STOP_ZH = '未命名车站';
   function stopDisplayName(name) {
     return typeof name === 'string' && name ? name : UNNAMED_STOP_ZH;
   }
-  // 线路起讫文案：环线 → 「环线（无起讫）」；两端全空（零站线）→ '—'；
+  // 线路起讫文案：环线 → 「环线」；两端全空（零站线）→ '—'；
   // 单端无名 → 未名站占位；正常 → 'A — B'。
   function formatTerminals(sum) {
     if (!sum) return '—';
-    if (sum.loop) return '环线（无起讫）';
+    if (sum.loop) return '环线';
     const t = Array.isArray(sum.terminals) ? sum.terminals : [];
     const a = typeof t[0] === 'string' ? t[0] : '';
     const b = typeof t[1] === 'string' ? t[1] : '';
@@ -2758,7 +2758,7 @@
   }
   const TIMELINE_STAGE_ZH = {
     opened: '已开通',
-    approved: '近期在建/获批',
+    approved: '已批复/在建',
     near_term: '近期规划',
     future: '远期规划',
     corridor: '远景预控',

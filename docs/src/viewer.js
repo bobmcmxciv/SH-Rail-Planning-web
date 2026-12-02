@@ -413,7 +413,7 @@
   // 收在 VIEWER_CORE.parseNetIndex（单测覆盖）。lineinfo.md（线路手填介绍）同回退链
   //（2026-11-23 增）：缺失＝静默无信息节。
   const NET_BASES = ['net', 'build/net'];   // 正式版数据回退链（发布 docs/ 有 net/；本地预览走 build/net）
-  const NET_VER = '?v=20261202f';
+  const NET_VER = '?v=20261202g';
   async function fetchNetFiles() {
     let lastErr = null;
     for (const base of NET_BASES) {
@@ -430,7 +430,7 @@
       try {
         stopsFC = await fetchJSON(base + '/stops.geojson' + vq, opts);
       } catch (e) {
-        console.warn('提示：' + base + '/stops.geojson 缺失，按零站处理（' + (e && e.message) + '）');
+        console.warn('站点数据加载失败，暂不显示站名：', e && e.message);
       }
       let indexOrder = null, lineGroups = null, stationGroups = null;
       try {
@@ -1168,13 +1168,12 @@
   function loadProvinces() {
     fetchJSON('basemap/provinces-wgs84.json').then((fc) => {
       if (!fc || fc.type !== 'FeatureCollection' || !Array.isArray(fc.features)) {
-        throw new Error('结构不符（须为 FeatureCollection）');
+        throw new Error('数据格式异常');
       }
       S.provincesFC = fc;
       applyProvincesToMap();
     }).catch((e) => {
-      // 装饰性底图缺了不阻断启动（线网本体照常）；显式告警（MapLibre 运行时错误不上控制台）
-      console.warn('提示：省界底图加载失败（不影响线网显示）：' + (e && e.message ? e.message : e));
+      console.warn('省界数据加载失败，不影响线网显示：', e && e.message ? e.message : e);
     });
   }
 
@@ -1209,13 +1208,12 @@
   function loadDistricts() {
     fetchJSON('basemap/districts-wgs84.json').then((fc) => {
       if (!fc || fc.type !== 'FeatureCollection' || !Array.isArray(fc.features)) {
-        throw new Error('结构不符（须为 FeatureCollection）');
+        throw new Error('数据格式异常');
       }
       S.districtsFC = fc;
       applyDistrictsToMap();
     }).catch((e) => {
-      // 装饰性底图缺了不阻断启动（线网本体照常）；显式告警（MapLibre 运行时错误不上控制台）
-      console.warn('提示：区界底图加载失败（不影响线网显示）：' + (e && e.message ? e.message : e));
+      console.warn('区界数据加载失败，不影响线网显示：', e && e.message ? e.message : e);
     });
   }
 
@@ -1242,9 +1240,9 @@
   //（planblock z12 陆家嘴与 OSM 程序化配准、黄浦江中带中位差 -0.5px）。内部端点直连的
   // 性质与高德 appmaptile 同类（无 SLA）；shanghai_W 无 key 无配额、1–2 米级分辨率。
   const BASEMAP_LABEL_ZH = {
-    off: '白板',
-    'osm-vec': '自制矢量',
-    'osm-plain': '自制无字',
+    off: '无底图',
+    'osm-vec': '矢量底图',
+    'osm-plain': '无字底图',
     'tdt-vec': '天地图矢量',
     'tdt-img': '天地图卫星',
     planblock: '用地',
@@ -1252,8 +1250,8 @@
   };
   const BASEMAP_ATTR_ZH = {
     off: '',
-    'osm-vec': '自制矢量底图 © OpenStreetMap 贡献者',
-    'osm-plain': '自制矢量底图 © OpenStreetMap 贡献者',
+    'osm-vec': '矢量底图 © OpenStreetMap 贡献者',
+    'osm-plain': '矢量底图 © OpenStreetMap 贡献者',
     'tdt-vec': '底图 © 国家地理信息公共服务平台（天地图）',
     'tdt-img': '影像 © 国家地理信息公共服务平台（天地图）',
     planblock: '用地数据 © 上海市规划和自然资源局',
@@ -2466,7 +2464,7 @@
     if (!lines.length) {
       const tip = document.createElement('div');
       tip.className = 'panel-tip';
-      tip.textContent = '（本分类暂无可列出的线路）';
+      tip.textContent = '暂无该分类线路';
       host.appendChild(tip);
       return;
     }
@@ -2619,16 +2617,16 @@
         grid.appendChild(c);
       };
       if (Number.isFinite(lm.officialKm) && lm.officialKm > 0) {
-        addMetric(V.formatKm(lm.officialKm), 'km', '权威总里程');
+        addMetric(V.formatKm(lm.officialKm), 'km', '总里程');
       } else {
-        addMetric('规划待定', '', '规划里程');
+        addMetric('待定', '', '规划里程');
       }
       addMetric(lm.stopCount > 0 ? String(lm.stopCount) : '—', lm.stopCount > 0 ? '站' : '', '设站数量');
-      addMetric(lm.firstOpen || '—', '', '首通 / 规划时间');
+      addMetric(lm.firstOpen || '—', '', '开通 / 预计时间');
       if (lm.existingKm > 0 && lm.approvedKm > 0) {
         addMetric(V.formatKm(lm.existingKm) + ' / +' + V.formatKm(lm.approvedKm), 'km', '既有 / 近期');
       } else if (lm.existingKm > 0) {
-        addMetric(V.formatKm(lm.existingKm), 'km', '既有运营');
+        addMetric(V.formatKm(lm.existingKm), 'km', '已开通');
       } else if (lm.approvedKm > 0) {
         addMetric(V.formatKm(lm.approvedKm), 'km', '在建 / 近期');
       } else {
@@ -3050,7 +3048,7 @@
         addRow('站名沿革', sm.renameHistory.map((h) => (h.date ? h.date + ' ' : '') + h.name).join(' → '));
       }
       if (Number.isFinite(sm.lon) && Number.isFinite(sm.lat)) {
-        addRow('经纬度 (WGS84)', sm.lon.toFixed(5) + '°E, ' + sm.lat.toFixed(5) + '°N');
+        addRow('经纬度', sm.lon.toFixed(5) + '°E, ' + sm.lat.toFixed(5) + '°N');
       }
       body.appendChild(card);
     }
@@ -3322,7 +3320,7 @@
     if (!hits.length) {
       const tip = document.createElement('div');
       tip.className = 'sr-empty';
-      tip.textContent = '（没有匹配的线路或车站）';
+      tip.textContent = '未找到匹配的线路或车站';
       host.appendChild(tip);
       return;
     }
@@ -5143,8 +5141,8 @@
         useSlotTime: true,
         date: '远期规划',
         type: 'rename',
-        title: '18号线 迎春路 → 上海科技馆（24号线贯通换乘）',
-        detail: '24号线开通后与既有2号线上海科技馆站、18号线迎春路站连成一站并同步更名',
+        title: '18号线 迎春路 → 上海科技馆（远期规划）',
+        detail: '远期规划24号线建成后，拟与2号线上海科技馆站连通换乘并统一站名',
         pauseMs: 2200,
         focusZoom: 13.6,
         stationName: '上海科技馆',
@@ -5162,8 +5160,8 @@
         useSlotTime: true,
         date: '远期规划',
         type: 'rename',
-        title: '4号线 向城路 → 浦电路（30号线贯通三线换乘）',
-        detail: '30号线开通后串联4号线向城路站与6号线浦电路站形成三线站内换乘，统一命名为浦电路',
+        title: '4号线 向城路 → 浦电路（远期规划）',
+        detail: '远期规划30号线建成后，拟与4号线向城路站、6号线浦电路站连通换乘并统一站名',
         pauseMs: 2200,
         focusZoom: 13.8,
         stationName: '浦电路',
@@ -5952,7 +5950,7 @@
         b.textContent = (activeBatch.openText || V.formatDecimalYear(displayT)) + ' ' + activeBatch.lineName + ' ';
         let detail;
         if (activeBatch.retractEndTime && t < activeBatch.retractEndTime) {
-          detail = '收回原5号线高架支线（闵行开发区—东川路），即将启用23号线全线';
+          detail = '原5号线支线（东川路—闵行开发区）退出运营，由新建23号线替代';
         } else {
           const latestStop = timelineBatchLatestStop(activeBatch, t);
           const stopHistName = latestStop && latestStop.name
@@ -5963,7 +5961,7 @@
         msEl.append(b, document.createTextNode(detail));
       } else if (ms) {
         const b = document.createElement('b');
-        b.textContent = ms.date + ' ' + ms.title + '：';
+        b.textContent = ms.date + ' ' + ms.title + (ms.detail ? '：' : '');
         msEl.append(b, document.createTextNode(ms.detail || ''));
       }
     }
@@ -6838,22 +6836,20 @@
   async function boot() {
     showCenter('正在加载数据…', '');
     if (typeof G.maplibregl === 'undefined') {
-      showCenter('地图引擎未加载', 'assets/vendor/maplibre-gl.js 缺失或页面未通过 HTTP 服务打开（file:// 直开无法加载脚本）。');
+      showCenter('地图引擎加载失败', '请检查网络连接后刷新页面重试。');
       return;
     }
     if (G.location && G.location.protocol === 'file:') {
-      showCenter('请通过 HTTP 服务打开本页',
-        'file:// 直开时浏览器禁止读取本地数据文件。本地预览：python -X utf8 tools/serve.py 后访问 http://localhost:8000/index.html。');
+      showCenter('无法直接打开本地文件',
+        '浏览器限制直接读取本地地图数据，请通过本地静态服务器打开本页。');
       return;
     }
     let net;
     try {
       net = await fetchNetFiles();
     } catch (err) {
-      showCenter('数据加载失败', (err && err.message ? err.message : String(err))
-        + '。本地预览请先生成数据：python -X utf8 tools/flatten.py --data data --out build/net，'
-        + '再经 HTTP 服务打开（python -X utf8 tools/serve.py → http://localhost:8000/index.html）；'
-        + '正式发布由 python -X utf8 tools/publish.py 生成 docs/ 快照。');
+      console.error('线网数据加载失败:', err);
+      showCenter('数据加载失败', '未能加载线网数据，请检查网络连接后刷新重试。');
       return;
     }
     S.linesMap = V.normalizeLines(net.linesFC);
@@ -6867,8 +6863,7 @@
     // 双向并集；无组信息（旧快照 @1）＝空结构，一切逐线独立＝旧行为
     S.lineGroups = V.buildLineGroups(S.linesMap, net.lineGroups || []);
     if (!S.linesMap.size && !S.stops.length) {
-      showCenter('暂无数据', '已读取 ' + net.base + '/，但其中没有可显示的线路或车站。'
-        + '请确认编辑器已录入数据，并重新运行 flatten（或 publish）。');
+      showCenter('暂无可显示的数据', '当前没有可显示的线路或车站，请稍后刷新重试。');
       return;
     }
     S.summaries = V.lineSummaries(S.linesMap, S.stops);

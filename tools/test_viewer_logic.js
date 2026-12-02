@@ -841,7 +841,7 @@ eq(V.stopDisplayName('中央站'), '中央站', '有名站原名');
 eq(V.stopDisplayName(''), V.UNNAMED_STOP_ZH, '空名 → 未命名站占位');
 eq(V.stopDisplayName(null), V.UNNAMED_STOP_ZH, 'null 名不崩');
 eq(V.stopDisplayName(123), V.UNNAMED_STOP_ZH, '非字符串名不崩');
-eq(V.formatTerminals({ loop: true, terminals: null }), '环线（无起讫）', '环线文案');
+eq(V.formatTerminals({ loop: true, terminals: null }), '环线', '环线文案');
 eq(V.formatTerminals({ loop: false, terminals: ['单站甲', '怪类型'] }), '单站甲 — 怪类型', '正常起讫');
 eq(V.formatTerminals({ loop: false, terminals: ['', ''] }), '—', '零站线两端全空 → —（修复旧版输出 " — "）');
 eq(V.formatTerminals({ loop: false, terminals: ['', '乙'] }), V.UNNAMED_STOP_ZH + ' — 乙', '单端无名 → 占位');

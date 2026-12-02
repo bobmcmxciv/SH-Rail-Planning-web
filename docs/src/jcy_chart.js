@@ -711,8 +711,8 @@
     const notes = [
       `1. 本图为${line.category === '环沪城际' ? '长三角' : '上海'}轨道交通分线建设进度图。`,
       '2. 图中内容源自微博@J_C_Y114进度简报与公开信息，并非官方制作，进度可能落后于实际。',
-      '3. 本图严格按@J_C_Y114微博建设进度图格式自动生成，仅供学习交流。',
-      `4. 统计快照：${formatJCYDate(snapMeta.label)}。`,
+      '3. 图表样式参考@J_C_Y114进度图自动排版，仅供交流参考。',
+      `4. 统计截至：${formatJCYDate(snapMeta.label)}。`,
     ];
 
     // 1) 页眉文字动态折行
@@ -723,7 +723,7 @@
 
     let statusLines = [];
     if (civilComplete) {
-      statusLines = [`热烈祝贺${formatCongratsName(line)}主体结构贯通！`];
+      statusLines = [`${formatCongratsName(line)}主体结构贯通`];
     } else {
       const cutoff = formatJCYDate(isLatest ? data.dataCutoff : snapMeta.label);
       const rawProg = isLatest ? (line.latestMilestone || '') : (snapMeta.note || '');

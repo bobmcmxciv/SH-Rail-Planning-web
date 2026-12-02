@@ -86,7 +86,7 @@
     } catch (e) { /* ignore */ }
     if (promptIfMissing && typeof G.prompt === 'function') {
       const entered = G.prompt(
-        '请输入国家天地图 Web 端 API Key（CGCS2000/WGS-84 球面墨卡托投影；个人配额 10,000 次/日，仅缓存在本机浏览器）：',
+        '请输入天地图浏览器端 Key（仅保存在当前浏览器，不会上传）：',
         ''
       );
       if (entered && entered.trim()) {

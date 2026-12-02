@@ -126,7 +126,7 @@ for (const forbidden of ['id="tlApproveKm"', 'id="tlBuildKm"', 'lp-seg-dist']) {
 }
 
 // Timeline milestone resolution
-assert.strictEqual(V.timelineMilestoneAt(timeline, 1993.41).title, '1号线南段通车');
+assert.strictEqual(V.timelineMilestoneAt(timeline, 1993.41).title, '1号线南段试运营');
 assert(V.timelineMilestoneAt(timeline, 2025.99).title.includes('18号线二期'));
 assert(V.timelineMilestoneAt(timeline, 2039.5).stage === 'corridor');
 

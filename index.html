@@ -7,7 +7,7 @@
        env(safe-area-inset-*)（桌面/无刘海设备 env()＝0，零影响） -->
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>上海市城市轨道交通远期线网规划示意图</title>
-  <meta name="description" content="上海轨道交通远期线网规划示意图：线路走向、设站与换乘节点、分段建设状态（既有 / 近期 / 远期），数据纯手工录入。">
+  <meta name="description" content="上海轨道交通远期线网规划互动地图，展示既有、在建、近期及远期规划线路走向、车站与换乘关系，支持历史开通历程回放。">
   <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#ffffff">
   <!-- 新 UI（2026-11-26 实装，源＝零散/新UI-demo/ 定稿 demo；同日二轮全面去蓝改黑白灰；
@@ -18,7 +18,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/guidao-touch-icon.png">
   <meta property="og:type" content="website">
   <meta property="og:title" content="上海市城市轨道交通远期线网规划示意图">
-  <meta property="og:description" content="上海轨道交通 1990—2038 全周期线网演进、线路走向、设站换乘与在建进度交互地图（既有 956.0 km / 远景 69 线）。">
+  <meta property="og:description" content="上海轨道交通 1990—2038 线网演进与远期规划地图，涵盖线路走向、设站换乘与历史开通历程。">
   <meta property="og:image" content="assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="assets/vendor/maplibre-gl.css">
@@ -1242,7 +1242,7 @@
     <!-- 初始界面（刷新/初次进入；地图正常渲染可交互） -->
     <div id="viewSplash" class="pview">
       <div class="splash-scroll">
-        <img class="splash-logo" src="assets/logo.svg" alt="公众号 logo">
+        <img class="splash-logo" src="assets/logo.svg" alt="贵道蕉通标志">
         <div class="splash-title">上海市城市轨道交通<br>远期线网规划示意图</div>
         <div class="splash-sub"><span>制作 By Atabe（v3.12.0_20260219_1624）</span><span>移植 By IncimathCal</span><span>增强 By 沙耶博士</span></div>
         <div class="splash-note">
@@ -1252,7 +1252,7 @@
             <li>规划信息为搜集到的有一定可信度的市级（含建设、运营部门等）材料，不包含区镇级意向，无法推测前后段落的孤证暂不包括在内；部分资料难以确定时间先后，本图中存在以作者个人推测挑选及缝合方案进行绘制的情况；<span class="warn">本次新线网无设站信息，本图中绝大部分新规划线路设站均为作者个人推测，请勿当真！</span></li>
             <li>本图中的标识色尽可能选取官方标识色，无官方资料的为作者自行挑选；本图中所有站名包括部分已运营车站为作者自行挑选；</li>
             <li>本图中的换乘标未根据运营网络的不同进行区分，不代表可以一票换乘、付费区内换乘等。跨线运行情况请以实际运营为准；</li>
-            <li>已运营浦江线由原本的市区线（隶属于8号线）重新划归于局域线，因此本图不绘制，不代表浦江线所发生的的任何情况。</li>
+            <li>已运营浦江线由原本的市区线（隶属于8号线）重新划归于局域线，因此本图不绘制，不代表浦江线所发生的任何情况。</li>
           </ol>
         </div>
         <div class="splash-cards">
@@ -1278,10 +1278,10 @@
         <span class="vsep"></span>
         <input id="searchInput" type="text" placeholder="搜索线路或车站…" autocomplete="off" spellcheck="false">
       </div>
-      <nav class="page-switch-bar" aria-label="视图切换">
+      <nav class="page-switch-bar" aria-label="页面切换">
         <a href="index.html" class="active">规划开通图</a>
         <a href="construction.html">在建进度图</a>
-        <a href="trackmap.html">真实路轨图</a>
+        <a href="trackmap.html">路轨配置图</a>
       </nav>
       <div id="mainTabs">
         <button type="button" data-tab="市区线">市区线</button>
@@ -1292,10 +1292,10 @@
       </div>
       <div id="mainSwap">
       <div id="mainBody">
-        <div id="netStatsBar" aria-label="全网权威里程、站点与线路统计">
+        <div id="netStatsBar" aria-label="全网里程、车站与线路统计">
           <div class="ns-grid">
-            <div class="ns-cell"><div class="ns-val"><span id="nsKm">--</span><span class="ns-unit" id="nsKmUnit">km</span></div><div class="ns-lbl" id="nsKmLbl">已通/近期里程</div></div>
-            <div class="ns-cell"><div class="ns-val"><span id="nsStations">--</span><span class="ns-unit">站</span></div><div class="ns-lbl" id="nsStationsLbl">实体车站</div></div>
+            <div class="ns-cell"><div class="ns-val"><span id="nsKm">--</span><span class="ns-unit" id="nsKmUnit">km</span></div><div class="ns-lbl" id="nsKmLbl">运营及近期里程</div></div>
+            <div class="ns-cell"><div class="ns-val"><span id="nsStations">--</span><span class="ns-unit">站</span></div><div class="ns-lbl" id="nsStationsLbl" title="换乘站合并计 1 座">车站</div></div>
             <div class="ns-cell"><div class="ns-val"><span id="nsLines">--</span><span class="ns-unit">条</span></div><div class="ns-lbl" id="nsLinesLbl">线路</div></div>
           </div>
           <div class="ns-bar" aria-hidden="true">
@@ -1318,21 +1318,21 @@
             <div class="cycle-cap">站名</div>
           </div>
           <div class="cycle-cell cell-basemap">
-            <button id="btnCycleBasemap" type="button">自制矢量</button>
+            <button id="btnCycleBasemap" type="button">矢量底图</button>
             <div class="cycle-cap">底图</div>
-            <!-- 底图清单（自制矢量→自制无字→天地图矢量→天地图卫星→用地→卫星→白板，全 WGS-84 / CGCS2000 原生对齐，零高德依赖） -->
+            <!-- 底图清单（矢量底图→无字底图→天地图矢量→天地图卫星→用地→卫星→无底图，全 WGS-84 / CGCS2000 原生对齐，零高德依赖） -->
             <div id="basemapMenu" class="glass">
-              <button type="button" data-basemap="osm-vec"><span class="bm-swatch" style="background:#EEF2EA"></span>自制矢量</button>
-              <button type="button" data-basemap="osm-plain"><span class="bm-swatch" style="background:#F4F6F2"></span>自制无字</button>
+              <button type="button" data-basemap="osm-vec"><span class="bm-swatch" style="background:#EEF2EA"></span>矢量底图</button>
+              <button type="button" data-basemap="osm-plain"><span class="bm-swatch" style="background:#F4F6F2"></span>无字底图</button>
               <button type="button" data-basemap="tdt-vec"><span class="bm-swatch" style="background:#E6F0FA"></span>天地图矢量</button>
               <button type="button" data-basemap="tdt-img"><span class="bm-swatch" style="background:#2F4538"></span>天地图卫星</button>
               <button type="button" data-basemap="planblock"><span class="bm-swatch" style="background:#C5CDA6"></span>规划用地</button>
               <button type="button" data-basemap="shanghai_W"><span class="bm-swatch" style="background:#46543F"></span>正射卫星</button>
-              <button type="button" data-basemap="off"><span class="bm-swatch" style="background:#FFFFFF"></span>纯净白板</button>
+              <button type="button" data-basemap="off"><span class="bm-swatch" style="background:#FFFFFF"></span>无底图</button>
             </div>
           </div>
           <div class="cycle-cell">
-            <button id="btnTimeline" type="button">演进</button>
+            <button id="btnTimeline" type="button">回放</button>
             <div class="cycle-cap">开通时间轴</div>
           </div>
         </div>
@@ -1383,7 +1383,7 @@
        与点击不互斥（新开标签页，本页与面板原地不动） -->
   <div id="brandBadge">
     <a href="https://mp.weixin.qq.com/s/r6N3RPniHLlMSThBx4ITKQ" target="_blank" rel="noopener">
-      <img id="brandLogo" src="assets/logo.svg" alt="公众号 logo">
+      <img id="brandLogo" src="assets/logo.svg" alt="贵道蕉通标志">
     </a>
     <div id="brandPop" class="glass">
       <span>制作 By Atabe（v3.12.0_20260219_1624）</span>
@@ -1410,8 +1410,8 @@
     <div id="tlEventList"></div>
   </aside>
 
-  <!-- 开通时间演变浮动控制台（2026-11-28 增） -->
-  <section id="timelineDock" class="glass" hidden aria-label="上海轨交开通时间轴动态演示">
+  <!-- 开通时间轴浮动条 -->
+  <section id="timelineDock" class="glass" hidden aria-label="上海轨交开通时间轴">
     <div class="tl-head">
       <div class="tl-date-box">
         <span id="tlDateLabel">1993年05月</span>
@@ -1424,7 +1424,7 @@
       </div>
       <button id="tlClose" type="button" aria-label="退出时间轴">✕</button>
     </div>
-    <div class="tl-milestone" id="tlMilestone"><b>1990年3月</b>1号线一期正式开工</div>
+    <div class="tl-milestone" id="tlMilestone"><b>1990年1月</b>1号线开工</div>
     <div class="tl-controls">
       <button id="tlPlay" class="tl-btn" type="button">▶ 播放</button>
       <button id="tlReplay" class="tl-btn" type="button">↺ 重播</button>
@@ -1434,7 +1434,7 @@
       <button id="tlSpeed" class="tl-btn" type="button" title="切换播放倍速">1×</button>
       <button id="tlFollow" class="tl-btn" type="button" title="开启后自动平移镜头，跟随当前批复、开工或开通的线路">镜头跟随</button>
       <button id="tlBuild" class="tl-btn on" type="button" title="显示已批复待建线路（浅色）与已开工在建线路（虚线）">显示在建</button>
-      <button id="tlGhost" class="tl-btn" type="button" title="叠加远期规划全网线网底影作为参考">全网底影</button>
+      <button id="tlGhost" class="tl-btn" type="button" title="叠加远期规划线网作为参考底影">全网底影</button>
     </div>
     <div class="tl-eras" id="tlEras">
       <button type="button" class="tl-era-btn" data-year="1990.20">1990 开工</button>
@@ -1466,8 +1466,8 @@
        正式发布：python -X utf8 tools/publish.py 生成 docs/ 快照（含 net/，GitHub Pages 项目页相对路径不破）。 -->
   <script src="assets/vendor/maplibre-gl.js"></script>
   <script src="assets/vendor/pmtiles.js"></script>
-  <script src="src/pmtiles_basemap.js?v=20261202f"></script>
-  <script src="src/viewer_core.js?v=20261202f"></script>
-  <script src="src/viewer.js?v=20261202f"></script>
+  <script src="src/pmtiles_basemap.js?v=20261202g"></script>
+  <script src="src/viewer_core.js?v=20261202g"></script>
+  <script src="src/viewer.js?v=20261202g"></script>
 </body>
 </html>

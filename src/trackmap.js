@@ -62,9 +62,9 @@
 
   const SPEEDS = [1, 2, 4];
   const BM_LABEL = {
-    white: '白板',
-    'osm-vec': '自制矢量',
-    'osm-plain': '自制无字',
+    white: '无底图',
+    'osm-vec': '矢量底图',
+    'osm-plain': '无字底图',
     'tdt-vec': '天地图矢量',
     'tdt-img': '天地图卫星',
   };
@@ -868,7 +868,7 @@
       if (ms && msEl) {
         msEl.textContent = '';
         const b = document.createElement('b');
-        b.textContent = ms.date + ' ' + ms.title + '：';
+        b.textContent = ms.date + ' ' + ms.title + (ms.detail ? '：' : '');
         msEl.append(b, document.createTextNode(ms.detail || ''));
       }
     }
@@ -1121,7 +1121,7 @@
       $('conHudOutPill').title = `上海市外在建 ${hud.outsideKm.toFixed(1)}km（环沪城际 ${hud.byCat['环沪城际'].toFixed(1)}km）`;
       $('conHudTbmCount').textContent = String(hud.shieldBoring);
       $('conHudTbmPill').classList.toggle('is-zero', hud.shieldBoring <= 0);
-      $('conHudTbmPill').title = `正在掘进盾构 ${hud.shieldBoring} 条（单洞单线 ${hud.shieldBoringTwin} 条、大盾构 ${hud.shieldBoringSingleBore} 条；市内 ${hud.shieldBoringShanghai} 条、市外 ${hud.shieldBoringOutside} 条）`;
+      $('conHudTbmPill').title = `正在掘进盾构 ${hud.shieldBoring} 段（单洞单线 ${hud.shieldBoringTwin} 段、大盾构 ${hud.shieldBoringSingleBore} 段；市内 ${hud.shieldBoringShanghai} 段、市外 ${hud.shieldBoringOutside} 段）`;
     }
     const evs = S.con.events;
     let latest = null;
@@ -1134,14 +1134,14 @@
       if (S.con.showDiff && diff && diff.prevSnapId) {
         const b = document.createElement('b');
         b.style.color = '#be123c';
-        b.textContent = `本期变化高亮（${diff.prevSnapId} → ${snapId}）：`;
-        tk.append(b, document.createTextNode(`已突出 ${diff.stations.size} 座车站、${diff.intervals.size} 处区间，其余工点已淡化`));
+        b.textContent = `${diff.prevSnapId} → ${snapId} 新增进展：`;
+        tk.append(b, document.createTextNode(`${diff.stations.size} 座车站、${diff.intervals.size} 个区间`));
       } else if (latest) {
         const b = document.createElement('b');
         b.textContent = latest.date + ' [' + latest.lineName + ' / ' + latest.badge + '] ';
         tk.append(b, document.createTextNode(latest.title));
       } else {
-        tk.textContent = '叠加 2021–2026 在建施工进度至真实轨道地图';
+        tk.textContent = '当前显示 2021–2026 在建线路施工进度';
       }
     }
     renderLabels();
@@ -1424,11 +1424,11 @@
         S.map.fitBounds([p0, p1], { padding: getTrackmapFitPadding(), maxZoom: 14.2, duration: 750 });
       }
       const rows = [
-        ['轨道底图', rec.hasPdf ? `真实配线（${rec.pdfCount} 段）` + (rec.hasFallback ? `，另含规划示意 ${rec.fbCount} 段` : '') : `规划示意走向（${rec.fbCount} 段）`],
+        ['轨道数据', rec.hasPdf ? `详图配线 ${rec.pdfCount} 段` + (rec.hasFallback ? ` ＋ 规划走向 ${rec.fbCount} 段` : '') : `规划走向（${rec.fbCount} 段）`],
         ['线路里程', Number.isFinite(rec.officialKm) ? V.formatKm(rec.officialKm) + ' km' : '—'],
-        ['首通 / 计划时间', rec.firstOpen || '—'],
+        ['开通 / 预计时间', rec.firstOpen || '—'],
       ];
-      if (rec.kmNote) rows.push(['里程口径', rec.kmNote]);
+      if (rec.kmNote) rows.push(['里程说明', rec.kmNote]);
       if (rec.summary) rows.push(['线路简介', rec.summary]);
       showDetailCard(rec.name, rows);
     }
@@ -1486,25 +1486,16 @@
         showDetailCard((p.lineName || '') + ' ' + (p.name || ''), [
           ['车站阶段', stg.label],
           ['车站类型', typeLbl],
-          ['站台尺寸', p.geomSrc === 'pdf' ? `实测站台轮廓（长约 ${Math.round((p.halfLenM || 80) * 2)} 米）` : `按标准站体比例绘制（长约 ${Math.round((p.halfLenM || 90) * 2)} 米）`],
+          ['站台长度', p.geomSrc === 'pdf' ? `站台轮廓（约 ${Math.round((p.halfLenM || 80) * 2)} 米）` : `示意站台（约 ${Math.round((p.halfLenM || 90) * 2)} 米）`],
         ]);
       } else if (f.layer.id === 'con-iv-main') {
         const stg = C.getIntervalStage(p.status);
-        const srcMap = {
-          pdf_twin: '按真实双轨配线对齐',
-          pdf_graph_twin: '按真实双轨配线衔接',
-          pdf_single: '按真实单洞/高架轨道对齐',
-          pdf_single_offset: '按真实轨道对齐并分离双线',
-          pdf_graph_single: '按真实轨道配线衔接',
-          pdf_graph_offset: '按真实轨道衔接并分离双线',
-          aligned_fallback_twin: '按规划线位对齐并分离双线',
-          aligned_fallback_single: '按规划线位对齐车站端点',
-        };
+        const isPdfSrc = typeof p.geomSrc === 'string' && p.geomSrc.startsWith('pdf');
         const rows = [
           ['线别 / 线位', p.trackLabel || '—'],
           ['区间阶段', stg.label + (p.status === 'boring' ? ` (${p.progressPct || 0}%)` : '')],
-          ['隧道制式', (C.getBoreMeta(p.boreType) || {}).label || '—'],
-          ['轨道绘制', srcMap[p.geomSrc] || '按真实轨道对齐'],
+          ['区间形式', (C.getBoreMeta(p.boreType) || {}).label || '—'],
+          ['轨道来源', isPdfSrc ? '路轨详图' : '规划示意'],
         ];
         if (p.tbmName) rows.push(['盾构机', p.tbmName]);
         showDetailCard((p.lineName || '') + ' ' + (p.name || ''), rows);
@@ -1783,7 +1774,7 @@
   async function init() {
     wireUI();
     buildMap();
-    const vq = '?v=20261202b';
+    const vq = '?v=20261202g';
     const [tracks, platforms, labels, tl, con, conGeom, prov, dist] = await Promise.all([
       fetchFirstJson(['net/real_tracks.geojson' + vq, 'docs/net/real_tracks.geojson', 'data/real_tracks.geojson']),
       fetchFirstJson(['net/real_platforms.geojson' + vq, 'docs/net/real_platforms.geojson', 'data/real_platforms.geojson']),
@@ -1803,9 +1794,8 @@
     S.provincesRaw = prov;
     S.districtsRaw = dist;
 
-    if (labels && labels.calibration) {
-      const cb = labels.calibration;
-      $('calibSubtitle').textContent = `已加载 ${labels.counts.pdfTracks} 段真实轨道（定位精度约 ${cb.medianErrorM} 米）`;
+    if (labels && labels.counts) {
+      $('calibSubtitle').textContent = `收录 ${labels.counts.pdfTracks} 段轨道配线与车辆段股道`;
     }
     if (con && C) {
       S.con.events = C.buildGlobalEventStream(con, 'all', null);
