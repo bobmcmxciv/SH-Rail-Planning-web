@@ -443,8 +443,51 @@ const hasLxmPlat = realPlats.features.some((f) => {
 });
 assert(hasLxmPlat, 'A124: 10号线老西门 (V1.0b PDF fs platform) must be recovered in real_platforms.geojson');
 const stMagLy = stopsFC.features.find((f) => f.properties.sid === 'l0054-s08');
-assert(stMagLy && stMagLy.geometry.coordinates[1] > 31.2042 && stMagLy.geometry.coordinates[0] > 121.553,
-  'A124: 磁浮龙阳路 must sit at real elevated Maglev station [121.553462, 31.204660]');
+assert(stMagLy && Math.abs(stMagLy.geometry.coordinates[0] - 121.551785) < 0.0002 && Math.abs(stMagLy.geometry.coordinates[1] - 31.204341) < 0.0002,
+  'A141: 磁浮龙阳路 must align on the 7-2-18 vertical stem [121.551785, 31.204341] (no U-hook)');
+// A141: Straight transfer pills at 上海南站, 世纪大道, 上海科技馆, 浦东3号航站楼, 上海东站 & Maglev north of Line 16 east of 龙阳路
+{
+  const maxPerpM = (gid, sidA, sidB) => {
+    const a = stopsFC.features.find((f) => f.properties.sid === sidA).geometry.coordinates;
+    const b = stopsFC.features.find((f) => f.properties.sid === sidB).geometry.coordinates;
+    const cosLat = Math.cos(a[1] * Math.PI / 180);
+    const toM = (p) => [(p[0] - a[0]) * 111320 * cosLat, (p[1] - a[1]) * 110540];
+    const B = toM(b);
+    const len = Math.hypot(B[0], B[1]);
+    let worst = 0;
+    for (const f of stopsFC.features) {
+      if (f.properties.groupId !== gid) continue;
+      const P = toM(f.geometry.coordinates);
+      const perp = Math.abs(P[0] * B[1] - P[1] * B[0]) / len;
+      if (perp > worst) worst = perp;
+    }
+    return worst;
+  };
+  assert(maxPerpM('g0061', 'l0015-s25', 'l0017-s29') < 1.0, 'A141: 上海南站 (g0061) all 7 stops collinear (<1m)');
+  assert(maxPerpM('g0024', 'l0023-s25', 'l0018-s06') < 1.0, 'A141: 世纪大道 (g0024) all 4 stops collinear (<1m)');
+  assert(maxPerpM('g0082', 'l0016-s17', 'l0033-s13') < 1.0, 'A141: 上海科技馆 (g0082) all 4 stops collinear (<1m)');
+  assert(maxPerpM('g0090', 'l0036-s02', 'l0016-s31') < 1.0, 'A141: 浦东3号航站楼 (g0090) all 5 stops collinear (<1m)');
+  assert(maxPerpM('g0091', 'l0050-s12', 'l0016-s32') < 1.0, 'A141: 上海东站 (g0091) all 6 stops collinear (<1m)');
+  // Maglev seg 3 stays strictly north of Line 16 seg 0 from lon 121.554..121.572
+  const mSeg3 = linesFC.features.find((f) => f.properties.lineId === 'l0054' && f.properties.segIndex === 3).geometry.coordinates;
+  const l16Seg0 = linesFC.features.find((f) => f.properties.lineId === 'l0031' && f.properties.segIndex === 0).geometry.coordinates;
+  const interpLat = (pts, lon) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const x0 = pts[i][0], x1 = pts[i + 1][0];
+      if ((x0 <= lon && lon <= x1) || (x1 <= lon && lon <= x0)) {
+        const t = x1 === x0 ? 0 : (lon - x0) / (x1 - x0);
+        return pts[i][1] + t * (pts[i + 1][1] - pts[i][1]);
+      }
+    }
+    return null;
+  };
+  for (const lon of [121.556, 121.560, 121.5625, 121.565, 121.568, 121.571]) {
+    const ym = interpLat(mSeg3, lon);
+    const y16 = interpLat(l16Seg0, lon);
+    assert(ym != null && y16 != null && ym > y16 + 0.0002,
+      `A141: 磁浮线 must stay north of 16号线 at lon=${lon} (maglev=${ym}, l16=${y16})`);
+  }
+}
 const stL16Ls = stopsFC.features.find((f) => f.properties.sid === 'l0031-s03');
 assert(stL16Ls && Math.hypot(stL16Ls.geometry.coordinates[0] - 121.589143, stL16Ls.geometry.coordinates[1] - 31.155037) < 0.0005,
   'A124: 16号线罗山路 must sit at real z17 Gaode elevated interchange [121.589143, 31.155037]');
@@ -507,8 +550,8 @@ for (const rel of ['docs/404.html', 'docs/assets/favicon.ico', 'docs/assets/appl
 }
 for (const page of ['docs/index.html', 'docs/construction.html', 'docs/trackmap.html']) {
   const pTxt = fs.readFileSync(path.join(ROOT, page), 'utf8');
-  assert(pTxt.includes('assets/favicon.ico') && pTxt.includes('og:image') && pTxt.includes('og-cover.png'),
-    `A135: ${page} must include favicon & OG share cover meta tags`);
+  assert(pTxt.includes('assets/logo.svg') && pTxt.includes('assets/guidao-favicon.ico') && pTxt.includes('og:image') && pTxt.includes('og-cover.png'),
+    `A135/A140: ${page} must include Guidao favicon & OG share cover meta tags`);
 }
 
 // A136: Line 5 real elevated Dongchuan Rd + curved branch + distinct Line 5 vs Line 23 station positions
